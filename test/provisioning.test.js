@@ -1,0 +1,507 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const codeGsPath = path.join(__dirname, '..', 'Code.gs');
+const htmlPath = path.join(__dirname, '..', 'atendimentos.html');
+const codeGsSource = fs.readFileSync(codeGsPath, 'utf8');
+const htmlSource = fs.readFileSync(htmlPath, 'utf8');
+
+function createMockAppsScriptEnv() {
+  const spreadsheets = new Map();
+  const driveFiles = new Map();
+  const driveFolders = new Map();
+  const scriptProps = new Map();
+  let seq = 1;
+
+  function makeSheet(name) {
+    const rows = [];
+    let frozen = 0;
+    return {
+      _name: name,
+      _rows: rows,
+      getName: () => name,
+      getLastRow: () => rows.length,
+      getMaxColumns: () => Math.max(26, rows[0] ? rows[0].length : 0),
+      insertColumnsAfter: () => {},
+      setFrozenRows: (n) => { frozen = n; },
+      appendRow: (arr) => { rows.push(arr.slice()); },
+      deleteRow: (rowIdx1Based) => { rows.splice(rowIdx1Based - 1, 1); },
+      getDataRange: () => ({
+        getValues: () => (rows.length ? rows.map((r) => r.slice()) : [['']])
+      }),
+      getRange: (r, c, numRows = 1, numCols = 1) => ({
+        getValues: () => {
+          const out = [];
+          for (let i = 0; i < numRows; i++) {
+            const row = rows[r - 1 + i] || [];
+            const slice = [];
+            for (let j = 0; j < numCols; j++) slice.push(row[c - 1 + j]);
+            out.push(slice);
+          }
+          return out;
+        },
+        setValue: (val) => {
+          while (rows.length < r) rows.push([]);
+          while (rows[r - 1].length < c) rows[r - 1].push('');
+          rows[r - 1][c - 1] = val;
+        },
+        setValues: (vals) => {
+          for (let i = 0; i < vals.length; i++) {
+            const ri = r - 1 + i;
+            while (rows.length <= ri) rows.push([]);
+            for (let j = 0; j < vals[i].length; j++) {
+              const ci = c - 1 + j;
+              while (rows[ri].length <= ci) rows[ri].push('');
+              rows[ri][ci] = vals[i][j];
+            }
+          }
+        }
+      })
+    };
+  }
+
+  function makeFolder(name, parentId = null) {
+    const id = 'fld_' + (seq++);
+    const folder = {
+      _id: id,
+      _name: name,
+      _parentId: parentId,
+      _trashed: false,
+      _subfolders: [],
+      getId: () => id,
+      getName: () => name,
+      getUrl: () => 'https://drive.google.com/drive/folders/' + id,
+      isTrashed: () => folder._trashed,
+      createFolder: (subName) => {
+        const sub = makeFolder(subName, id);
+        folder._subfolders.push(sub);
+        return sub;
+      },
+      getFoldersByName: (subName) => {
+        const matches = folder._subfolders.filter((f) => f._name === subName && !f._trashed);
+        let idx = 0;
+        return {
+          hasNext: () => idx < matches.length,
+          next: () => matches[idx++]
+        };
+      }
+    };
+    driveFolders.set(id, folder);
+    return folder;
+  }
+
+  function makeSpreadsheet(title, customId = null) {
+    const id = customId || ('ss_' + (seq++));
+    const sheets = [makeSheet('Página1')];
+    const ss = {
+      _id: id,
+      _title: title,
+      _sheets: sheets,
+      getId: () => id,
+      getName: () => title,
+      getUrl: () => 'https://docs.google.com/spreadsheets/d/' + id + '/edit',
+      getSpreadsheetTimeZone: () => 'America/Sao_Paulo',
+      getSheets: () => sheets.slice(),
+      getSheetByName: (n) => sheets.find((s) => s._name === n) || null,
+      insertSheet: (n) => {
+        const sh = makeSheet(n);
+        sheets.push(sh);
+        return sh;
+      },
+      deleteSheet: (sh) => {
+        const idx = sheets.indexOf(sh);
+        if (idx > -1) sheets.splice(idx, 1);
+      }
+    };
+    spreadsheets.set(id, ss);
+
+    const file = {
+      _id: id,
+      _name: title,
+      _folderId: 'ROOT',
+      _editors: [],
+      _trashed: false,
+      getId: () => id,
+      getName: () => title,
+      isTrashed: () => file._trashed,
+      setTrashed: (flag) => { file._trashed = !!flag; },
+      addEditor: (email) => { file._editors.push(email); },
+      moveTo: (folder) => { file._folderId = folder.getId(); }
+    };
+    driveFiles.set(id, file);
+    return ss;
+  }
+
+  const masterSs = makeSpreadsheet('FisioFlow MASTER', 'ss_master');
+  const masterPac = masterSs.insertSheet('Pacientes');
+  masterPac.appendRow(['ID', 'Nome']);
+  masterPac.appendRow(['p_master_1', 'Paciente Secreto Master']);
+
+  let createCount = 0;
+
+  const sandbox = {
+    console: { warn: () => {}, log: () => {}, error: () => {} },
+    Logger: { log: () => {} },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => masterSs,
+      openById: (id) => {
+        const ss = spreadsheets.get(id);
+        if (!ss) throw new Error('Spreadsheet not found: ' + id);
+        return ss;
+      },
+      create: (title) => {
+        createCount++;
+        return makeSpreadsheet(title);
+      },
+      flush: () => {}
+    },
+    DriveApp: {
+      getFileById: (id) => {
+        const f = driveFiles.get(id);
+        if (!f) throw new Error('File not found: ' + id);
+        return f;
+      },
+      getFolderById: (id) => {
+        const f = driveFolders.get(id);
+        if (!f) throw new Error('Folder not found: ' + id);
+        return f;
+      },
+      getFoldersByName: (name) => {
+        const matches = [...driveFolders.values()].filter((f) => f._name === name && !f._trashed);
+        let idx = 0;
+        return {
+          hasNext: () => idx < matches.length,
+          next: () => matches[idx++]
+        };
+      },
+      createFolder: (name) => makeFolder(name),
+      searchFiles: () => {
+        const matches = [...driveFiles.values()].filter((f) => !f._trashed && f._name.includes('FisioFlow'));
+        let idx = 0;
+        return {
+          hasNext: () => idx < matches.length,
+          next: () => matches[idx++]
+        };
+      }
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => (scriptProps.has(k) ? scriptProps.get(k) : null),
+        setProperty: (k, v) => { scriptProps.set(k, String(v)); }
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({
+        tryLock: () => true,
+        releaseLock: () => {}
+      })
+    },
+    ContentService: {
+      MimeType: { JSON: 'application/json', ICAL: 'text/calendar' },
+      createTextOutput: (text) => ({
+        _text: text,
+        _mime: '',
+        setMimeType(m) { this._mime = m; return this; },
+        getContent() { return this._text; }
+      })
+    },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      Charset: { UTF_8: 'utf8' },
+      computeDigest: (algo, input) => {
+        const buf = crypto.createHash('sha256').update(String(input), 'utf8').digest();
+        return Array.from(buf, (b) => (b > 127 ? b - 256 : b));
+      },
+      formatDate: (d) => d.toISOString().slice(0, 10),
+      parseDate: (s) => new Date(s.replace(' ', 'T'))
+    }
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(codeGsSource, sandbox);
+
+  return {
+    sandbox,
+    masterSs,
+    spreadsheets,
+    driveFiles,
+    driveFolders,
+    makeSpreadsheet,
+    getCreateCount: () => createCount
+  };
+}
+
+test('Code.gs não chama funções helper_* indefinidas (evita regressão getExeSheet_/getRotSheet_)', () => {
+  const defined = new Set();
+  for (const m of codeGsSource.matchAll(/^\s*function\s+([A-Za-z0-9_$]+)\s*\(/gm)) {
+    defined.add(m[1]);
+  }
+  const missing = [];
+  for (const m of codeGsSource.matchAll(/\b([a-z][A-Za-z0-9$]+_)\s*\(/g)) {
+    if (!defined.has(m[1]) && !missing.includes(m[1])) {
+      missing.push(m[1]);
+    }
+  }
+  assert.deepEqual(missing, [], 'Todas as funções internas *_ chamadas em Code.gs devem existir');
+});
+
+test('register_user repetido 10x com a mesma conta e PIN cria apenas 1 planilha na pasta dedicada do Drive', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox, masterSs, driveFiles, driveFolders } = env;
+
+  const firstRaw = sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_device_1',
+        email: 'Fisio.Externa@Gmail.com',
+        pin: '2468',
+        nome: 'Dra. Ana Silva',
+        documento: 'CREFITO-3/99999-F'
+      })
+    }
+  });
+  const first = JSON.parse(firstRaw.getContent());
+
+  assert.equal(first.success, true);
+  assert.equal(first.usuarioId, 'usr_device_1');
+  assert.equal(first.hasPin, true);
+  assert.ok(first.spreadsheetId, 'Deve retornar o ID da planilha criada');
+  assert.equal(env.getCreateCount(), 1, 'Deve criar exatamente 1 planilha no primeiro cadastro');
+
+  // Garante que o PIN foi salvo apenas como hash SHA-256 (nunca em texto puro)
+  const uSheet = masterSs.getSheetByName('_Usuarios');
+  const storedPinHash = uSheet._rows[1][8];
+  assert.ok(storedPinHash && storedPinHash.length === 64, 'PinHash deve ser SHA-256 hex de 64 chars');
+  assert.notEqual(storedPinHash, '2468', 'PIN nunca deve ser armazenado em texto puro');
+
+  // Verifica que a planilha foi movida para a pasta "FisioFlow - Planilhas de Usuários"
+  const createdFile = driveFiles.get(first.spreadsheetId);
+  assert.ok(createdFile, 'Arquivo deve existir no Drive');
+  const folder = driveFolders.get(createdFile._folderId);
+  assert.ok(folder, 'Arquivo deve estar dentro de uma pasta dedicada, não na raiz');
+  assert.equal(folder.getName(), 'FisioFlow - Planilhas de Usuários');
+  assert.ok(createdFile._editors.includes('fisio.externa@gmail.com'), 'Planilha deve ser compartilhada com o e-mail do usuário');
+
+  // Simula 9 tentativas adicionais de login em outros aparelhos com o PIN correto
+  for (let attempt = 2; attempt <= 10; attempt++) {
+    const respRaw = sandbox.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'register_user',
+          usuarioId: 'usr_device_' + attempt,
+          email: 'fisio.externa@gmail.com',
+          pin: '2468',
+          nome: 'Dra. Ana Silva'
+        })
+      }
+    });
+    const resp = JSON.parse(respRaw.getContent());
+    assert.equal(resp.success, true);
+    assert.equal(resp.spreadsheetId, first.spreadsheetId, 'Tentativa ' + attempt + ' deve reutilizar a mesma planilha');
+    assert.equal(resp.usuarioId, 'usr_device_1', 'Deve retornar o usuarioId canônico original');
+  }
+
+  assert.equal(env.getCreateCount(), 1, 'Mesmo após 10 logins, apenas 1 planilha deve ter sido criada');
+});
+
+test('Anti-IDOR + PIN: bloqueia leitura via ?email=, bloqueia login sem PIN/PIN errado e permite update_pin', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox } = env;
+
+  // Cria conta da vítima com PIN 1357 e cadastra 1 paciente
+  const reg = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_vitima_secreto',
+        email: 'vitima@gmail.com',
+        pin: '1357',
+        nome: 'Dra. Vitima'
+      })
+    }
+  }).getContent());
+  assert.equal(reg.success, true);
+
+  sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'create_patient',
+        usuarioId: 'usr_vitima_secreto',
+        id: 'p_vit_1',
+        nome: 'Paciente Confidencial'
+      })
+    }
+  });
+
+  // 1. Atacante tenta GET ?email=vitima@gmail.com (sem usuarioId) -> BLOQUEADO
+  const idor1 = JSON.parse(sandbox.doGet({
+    parameter: { email: 'vitima@gmail.com' }
+  }).getContent());
+  assert.equal(idor1.success, false, 'GET apenas com email deve ser bloqueado');
+  assert.equal(idor1.pacientes, undefined, 'Não pode vazar pacientes da vítima nem da master');
+
+  // 2. Atacante tenta GET ?usuarioId=vitima@gmail.com -> BLOQUEADO
+  const idor2 = JSON.parse(sandbox.doGet({
+    parameter: { usuarioId: 'vitima@gmail.com' }
+  }).getContent());
+  assert.equal(idor2.success, false, 'GET usando email no campo usuarioId deve ser bloqueado');
+  assert.equal(idor2.pacientes, undefined);
+
+  // 3. Atacante tenta POST register_user com email da vítima SEM PIN -> BLOQUEADO
+  const hijackNoPin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_atacante',
+        email: 'vitima@gmail.com',
+        nome: 'Atacante'
+      })
+    }
+  }).getContent());
+  assert.equal(hijackNoPin.success, false);
+  assert.equal(hijackNoPin.requiresPin, true);
+  assert.equal(hijackNoPin.usuarioId, undefined);
+
+  // 4. Atacante tenta POST register_user com email da vítima e PIN ERRADO -> BLOQUEADO
+  const hijackWrongPin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_atacante',
+        email: 'vitima@gmail.com',
+        pin: '9999',
+        nome: 'Atacante'
+      })
+    }
+  }).getContent());
+  assert.equal(hijackWrongPin.success, false);
+  assert.equal(hijackWrongPin.requiresPin, true);
+  assert.equal(env.getCreateCount(), 1, 'Tentativa bloqueada não pode criar nova planilha');
+
+  // 5. Titular legítimo consulta via usuarioId opaco -> SUCESSO
+  const legitGet = JSON.parse(sandbox.doGet({
+    parameter: { usuarioId: 'usr_vitima_secreto' }
+  }).getContent());
+  assert.equal(legitGet.success, true);
+  assert.equal(legitGet.hasPin, true);
+  assert.equal(legitGet.pacientes.length, 1);
+  assert.equal(legitGet.pacientes[0].Nome, 'Paciente Confidencial');
+
+  // 6. Alteração de PIN via update_pin rejeita PIN atual errado e aceita o correto
+  const badUpd = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'update_pin',
+        usuarioId: 'usr_vitima_secreto',
+        currentPin: '0000',
+        newPin: '4321'
+      })
+    }
+  }).getContent());
+  assert.equal(badUpd.success, false);
+  assert.equal(badUpd.requiresPin, true);
+
+  const okUpd = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'update_pin',
+        usuarioId: 'usr_vitima_secreto',
+        currentPin: '1357',
+        newPin: '4321'
+      })
+    }
+  }).getContent());
+  assert.equal(okUpd.success, true);
+
+  // Novo login em outro aparelho agora exige o novo PIN 4321
+  const loginNewPin = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_novo_celular',
+        email: 'vitima@gmail.com',
+        pin: '4321'
+      })
+    }
+  }).getContent());
+  assert.equal(loginNewPin.success, true);
+  assert.equal(loginNewPin.usuarioId, 'usr_vitima_secreto');
+});
+
+test('doGet e calendar_feed nunca criam planilhas novas e nunca vazam a planilha master para usuário inexistente', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox } = env;
+
+  const getRaw = sandbox.doGet({
+    parameter: {
+      usuarioId: 'usr_desconhecido'
+    }
+  });
+  const getResp = JSON.parse(getRaw.getContent());
+  assert.equal(getResp.success, false);
+  assert.equal(getResp.needsRegistration, true);
+  assert.equal(getResp.pacientes, undefined, 'Não pode vazar pacientes da planilha master');
+  assert.equal(env.getCreateCount(), 0, 'GET normal não pode criar planilha');
+
+  const icsRaw = sandbox.doGet({
+    parameter: {
+      action: 'calendar_feed',
+      usuarioId: 'usr_desconhecido'
+    }
+  });
+  assert.ok(icsRaw.getContent().includes('BEGIN:VCALENDAR'));
+  assert.equal(env.getCreateCount(), 0, 'GET calendar_feed não pode criar planilha');
+});
+
+test('organizarELimparPlanilhasFisioFlow move válidas para a pasta oficial, descarta órfãs vazias e preserva órfãs com dados', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox, driveFiles, makeSpreadsheet } = env;
+
+  const reg = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_valido',
+        email: 'valido@gmail.com',
+        pin: '1234',
+        nome: 'Dra. Valida'
+      })
+    }
+  }).getContent());
+
+  const orphanEmpty1 = makeSpreadsheet('FisioFlow — Dra. Externa');
+  const orphanEmpty2 = makeSpreadsheet('FisioFlow — Dra. Externa');
+  const orphanEmpty3 = makeSpreadsheet('FisioFlow — outro@gmail.com');
+
+  const orphanWithData = makeSpreadsheet('FisioFlow — Com Dados');
+  const pacSh = orphanWithData.insertSheet('Pacientes');
+  pacSh.appendRow(['ID', 'Nome']);
+  pacSh.appendRow(['p1', 'Maria Real']);
+
+  const summary = sandbox.organizarELimparPlanilhasFisioFlow();
+
+  assert.equal(summary.pastaOficial, 'FisioFlow - Planilhas de Usuários');
+  assert.equal(summary.planilhasValidasMovidas, 1);
+  assert.equal(summary.planilhasOrfasVaziasNaLixeira, 3);
+  assert.equal(summary.planilhasOrfasComDadosParaRevisar, 1);
+
+  assert.equal(driveFiles.get(reg.spreadsheetId).isTrashed(), false);
+  assert.equal(driveFiles.get(orphanEmpty1.getId()).isTrashed(), true);
+  assert.equal(driveFiles.get(orphanEmpty2.getId()).isTrashed(), true);
+  assert.equal(driveFiles.get(orphanEmpty3.getId()).isTrashed(), true);
+  assert.equal(driveFiles.get(orphanWithData.getId()).isTrashed(), false, 'Planilha órfã com dados NÃO deve ir para a lixeira');
+});
+
+test('atendimentos.html possui campo de PIN, removeu código legado da aba Check-in/OAuth e não envia ?email= no GET', () => {
+  assert.ok(htmlSource.includes('id="setupPinInput"'), 'Formulário de entrada deve incluir campo de PIN');
+  assert.ok(htmlSource.includes('function abrirModalPinAcesso()'), 'Configurações devem oferecer gerenciamento de PIN');
+  assert.equal(htmlSource.includes('function renderCheckinTab('), false, 'Código morto renderCheckinTab deve ter sido removido');
+  assert.equal(htmlSource.includes('function updateCheckinTabVisibility('), false, 'Código morto updateCheckinTabVisibility deve ter sido removido');
+  assert.equal(htmlSource.includes('function handleGoogleOneClickOnboarding('), false, 'Código morto OAuth onboarding deve ter sido removido');
+  assert.equal(htmlSource.includes("sep + 'email=' + encodeURIComponent(uEmail)"), false, 'loadData não deve enviar ?email= no GET');
+});

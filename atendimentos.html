@@ -1218,6 +1218,21 @@
           </div>
         </div>
 
+        <div id="setupPinFieldGroup">
+          <label style="font-weight:600;font-size:12px;color:var(--ink);display:block;margin-bottom:4px;">🔐 PIN de Acesso (4 a 8 dígitos)</label>
+          <input id="setupPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="Crie ou informe seu PIN (ex: 1234)">
+          <div style="font-size:11px;color:var(--ink-soft);margin-top:3px;line-height:1.35;">
+            Protege sua conta contra acesso por terceiros que saibam seu e-mail. Use o mesmo e-mail e PIN ao entrar em outro aparelho.
+          </div>
+        </div>
+
+        <div id="boxPinSecurity" class="hidden" style="border:1px solid var(--line-strong);background:var(--bg);border-radius:10px;padding:10px 12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:12px;color:var(--ink);font-weight:600;" id="pinSecurityStatusText">🔐 Proteção por PIN de Acesso</div>
+            <button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11.5px;" onclick="abrirModalPinAcesso()">🔑 Definir / Alterar PIN</button>
+          </div>
+        </div>
+
         <!-- Passo da Agenda Fisioflow -->
         <div style="border:1.5px solid #16a34a;background:#f0fdf4;border-radius:10px;padding:10px 12px;margin-top:2px;">
           <div style="font-weight:700;font-size:12.5px;color:#166534;margin-bottom:3px;display:flex;align-items:center;gap:6px;">
@@ -1228,7 +1243,6 @@
           </div>
           <div style="font-size:11px;color:#166534;margin-top:5px;line-height:1.35;">
             📱 <em>Dica: No app Google Agenda do celular, lembre-se de ativar a chave &quot;Sincronização&quot; em Configurações &gt; Sua Conta &gt; Mostrar mais &gt; Fisioflow.</em>
-          </div>
           </div>
         </div>
 
@@ -2226,7 +2240,6 @@ function switchMainTab(tab, explicitDir){
 
   
   updateFab();
-  if(tab === 'checkin') renderCheckinTab();
   if(tab === 'pacientes') renderPatientsTab();
   if(tab === 'agenda') renderAgendaTab();
   if(tab === 'evolucoes') renderEvolutionsTab();
@@ -2695,8 +2708,6 @@ function ativarModoDemonstracao(){
   document.getElementById('fab').classList.remove('hidden');
   var pName = document.getElementById('providerNameDisplay');
   if(pName) pName.textContent = config.providerName;
-  var demoBanner = document.getElementById('demoModeBanner');
-  if(demoBanner) demoBanner.style.display = 'flex';
   updateMonthLabel();
   switchMainTab('pacientes');
   loadData();
@@ -2845,12 +2856,16 @@ function applyClinicalTemplate(type){
   showToast('Modelo clínico aplicado com sucesso!', 'ok');
 }
 
+var _registerInFlight = false;
 async function conectarPrimeiroAcessoAutomatico(){
+  if(_registerInFlight) return;
   var name = (document.getElementById('providerNameInput').value || '').trim();
   var doc = (document.getElementById('providerDocInput').value || '').trim();
   var contact = (document.getElementById('providerContactInput').value || '').trim();
   var calInput = document.getElementById('calendarIdInput');
-  var email = calInput ? calInput.value.trim() : '';
+  var email = calInput ? calInput.value.trim().toLowerCase() : '';
+  var pinInput = document.getElementById('setupPinInput');
+  var pinVal = pinInput ? pinInput.value.replace(/\s+/g, '') : '';
   var addrInput = document.getElementById('providerAddressInput');
   var address = addrInput ? addrInput.value.trim() : '';
   var kmlInput = document.getElementById('providerCarKmlInput');
@@ -2870,12 +2885,19 @@ async function conectarPrimeiroAcessoAutomatico(){
     errEl.classList.remove('hidden');
     return;
   }
+  if(!/^\d{4,8}$/.test(pinVal)){
+    errEl.textContent = 'Por favor, informe um PIN numérico de 4 a 8 dígitos para proteger o acesso à sua conta.';
+    errEl.classList.remove('hidden');
+    if(pinInput) pinInput.focus();
+    return;
+  }
 
+  _registerInFlight = true;
   var btn = document.getElementById('btnSalvarSetup');
   var origText = btn ? btn.innerHTML : '';
   if(btn){
     btn.disabled = true;
-    btn.innerHTML = '⏳ Criando sua planilha e configurando o app...';
+    btn.innerHTML = '⏳ Conectando sua planilha e configurando o app...';
   }
 
   // Gera ou recupera o ID único de usuário
@@ -2893,6 +2915,7 @@ async function conectarPrimeiroAcessoAutomatico(){
       action: 'register_user',
       usuarioId: usuarioId,
       email: email,
+      pin: pinVal,
       nome: name,
       documento: doc,
       contato: contact,
@@ -2906,13 +2929,27 @@ async function conectarPrimeiroAcessoAutomatico(){
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload)
     });
+    if(!res.ok) throw new Error('HTTP ' + res.status);
 
+    var rawText = await res.text();
     var data = null;
-    try { data = await res.json(); } catch(e){}
+    try { data = JSON.parse(rawText); } catch(e){
+      throw new Error('Resposta inválida do servidor ao configurar sua conta. Tente novamente.');
+    }
+    if(!data || typeof data !== 'object' || data.success === false){
+      if(data && data.requiresPin && pinInput){
+        pinInput.focus();
+        pinInput.select();
+      }
+      throw new Error((data && data.error) || 'Não foi possível criar/conectar sua planilha no servidor.');
+    }
 
-    var sheetUrl = (data && data.spreadsheetUrl) || '';
+    // Adota sempre o usuarioId canônico retornado pelo servidor (garante reuso da mesma planilha entre aparelhos)
+    var resolvedUsuarioId = (data.usuarioId && String(data.usuarioId).trim()) || usuarioId;
+    var sheetUrl = data.spreadsheetUrl || '';
     var newConfig = {
-      usuarioId: usuarioId,
+      usuarioId: resolvedUsuarioId,
+      hasPin: !!(data.hasPin || pinVal),
       scriptUrl: targetUrl,
       providerName: name,
       providerDoc: doc,
@@ -2923,10 +2960,11 @@ async function conectarPrimeiroAcessoAutomatico(){
       gasPrice: gasVal,
       spreadsheetUrl: sheetUrl
     };
+    if(pinInput) pinInput.value = '';
 
     localStorage.setItem(CONFIG_KEY, JSON.stringify(newConfig));
     localStorage.setItem('ff_calendar_id', email);
-    localStorage.setItem('ff_usuario_id', usuarioId);
+    localStorage.setItem('ff_usuario_id', resolvedUsuarioId);
     localStorage.setItem('ff_home_address', address);
     localStorage.setItem('ff_car_kml', String(kmlVal));
     localStorage.setItem('ff_gas_price', String(gasVal));
@@ -2940,25 +2978,21 @@ async function conectarPrimeiroAcessoAutomatico(){
     document.getElementById('fab').classList.remove('hidden');
     var pName = document.getElementById('providerNameDisplay');
     if(pName) pName.textContent = config.providerName;
-    var demoBanner = document.getElementById('demoModeBanner');
-    if(demoBanner) demoBanner.style.display = 'none';
     updateMonthLabel();
     updateGCalBannerUI();
-    switchMainTab('agenda');
     await loadData();
+    switchMainTab('agenda');
     showToast('🎉 Pronto! Adicione a agenda Fisioflow ao Google Agenda.', 'ok');
     openCalendarSettingsModal(true);
-    return;
-    if (false) switchMainTab('pacientes');
-    await loadData();
-    showToast('🎉 Pronto! Seu banco de dados foi criado e sincronizado.', 'ok');
   } catch(err) {
+    errEl.innerHTML = '⚠️ Erro ao registrar no servidor central: ' + escapeHtml(err.message) + '<br>Você pode tentar novamente ou entrar no <a href="javascript:void(0)" onclick="ativarModoDemonstracao()" style="color:var(--primary);font-weight:700;">Modo Demonstração</a>.';
+    errEl.classList.remove('hidden');
+  } finally {
+    _registerInFlight = false;
     if(btn){
       btn.disabled = false;
       btn.innerHTML = origText;
     }
-    errEl.innerHTML = '⚠️ Erro ao registrar no servidor central: ' + escapeHtml(err.message) + '<br>Você pode tentar novamente ou entrar no <a href="javascript:void(0)" onclick="ativarModoDemonstracao()" style="color:var(--primary);font-weight:700;">Modo Demonstração</a>.';
-    errEl.classList.remove('hidden');
   }
 }
 
@@ -3017,14 +3051,10 @@ async function loadData(opts){
   try{
     var fetchUrl = scriptUrl();
     var uId = getActiveUsuarioId();
-    var uEmail = (config && config.calendarId) || '';
     var sep = fetchUrl.indexOf('?') > -1 ? '&' : '?';
+    // Anti-IDOR (Plano 006): leitura GET envia exclusivamente o token opaco usuarioId
     if(uId && fetchUrl.indexOf('/exec') > -1){
       fetchUrl += sep + 'usuarioId=' + encodeURIComponent(uId);
-      sep = '&';
-    }
-    if(uEmail && fetchUrl.indexOf('/exec') > -1){
-      fetchUrl += sep + 'email=' + encodeURIComponent(uEmail);
       sep = '&';
     }
     // Anti-cache rigoroso: timestamp impede cache HTTP de navegador ou proxy entre celular e computador
@@ -3032,6 +3062,35 @@ async function loadData(opts){
     var res = await fetch(fetchUrl, { method: 'GET', cache: 'no-store' });
     if(!res.ok) throw new Error('HTTP ' + res.status);
     var data = await res.json();
+    if(data && data.success === false){
+      if(data.needsRegistration && !window._ffAutoProvisionAttempted && config && config.calendarId && config.calendarId.indexOf('@') > -1){
+        window._ffAutoProvisionAttempted = true;
+        var regResp = await postAction({
+          action: 'register_user',
+          usuarioId: uId || config.usuarioId || '',
+          email: String(config.calendarId).trim().toLowerCase(),
+          nome: config.providerName || '',
+          documento: config.providerDoc || '',
+          contato: config.providerContact || '',
+          enderecoBase: config.homeAddress || '',
+          carKmPerLiter: config.carKmPerLiter || 12,
+          gasPrice: config.gasPrice || 5.80
+        });
+        if(regResp && regResp.usuarioId){
+          config.usuarioId = regResp.usuarioId;
+          try {
+            localStorage.setItem('ff_usuario_id', regResp.usuarioId);
+            localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+          } catch(e){}
+        }
+        if(regResp && regResp.spreadsheetUrl){
+          config.spreadsheetUrl = regResp.spreadsheetUrl;
+          try { localStorage.setItem('ff_user_sheet_url', regResp.spreadsheetUrl); } catch(e){}
+        }
+        return loadData(opts);
+      }
+      throw new Error(data.error || 'Não foi possível carregar os dados da sua planilha.');
+    }
     if(data.spreadsheetUrl){
       try {
         localStorage.setItem('ff_user_sheet_url', data.spreadsheetUrl);
@@ -3044,6 +3103,10 @@ async function loadData(opts){
         localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
         localStorage.setItem('ff_usuario_id', data.usuarioId);
       } catch(e){}
+    }
+    if(typeof data.hasPin === 'boolean' && config){
+      config.hasPin = data.hasPin;
+      try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
     }
     if(data.configuracao && typeof data.configuracao === 'object'){
       var cfg = data.configuracao;
@@ -3281,7 +3344,6 @@ async function loadData(opts){
     schedules = Object.keys(schedMap).map(function(k){ return schedMap[k]; });
     saveLocalSchedules();
     reconcileSchedulesWithEntries();
-    updateCheckinTabVisibility();
 
     exercises = data.exercicios || [];
     routines = data.rotinas || [];
@@ -8284,7 +8346,7 @@ function verificarConexaoGCalSilenciosa(){
   var isAlready = localStorage.getItem('ff_gcal_subscribed') === '1' || localStorage.getItem('ff_gcal_tested') === '1';
   if(isAlready) return;
   var uId = getActiveUsuarioId();
-  var feedUrl = scriptUrl() + '?action=calendar_feed&usuarioId=' + encodeURIComponent(uId || calId) + '&email=' + encodeURIComponent(calId);
+  var feedUrl = scriptUrl() + '?action=calendar_feed&usuarioId=' + encodeURIComponent(uId || calId);
   fetch(feedUrl).then(function(res){ return res.text(); }).then(function(text){
     if(text && text.indexOf('BEGIN:VCALENDAR') !== -1){
       try {
@@ -8638,7 +8700,7 @@ function openCalendarSettingsModal(isFirstTime){
   var activeUid = getActiveUsuarioId();
   var activeEmail = calId || (activeUid.indexOf('@') > -1 ? activeUid : '');
   var feedUrl = (scriptUrl() && scriptUrl() !== 'demo')
-    ? (scriptUrl() + '?action=calendar_feed&usuarioId=' + encodeURIComponent(activeUid || activeEmail) + (activeEmail ? ('&email=' + encodeURIComponent(activeEmail)) : ''))
+    ? (scriptUrl() + '?action=calendar_feed&usuarioId=' + encodeURIComponent(activeUid || activeEmail))
     : '';
   var webcalFeedUrl = feedUrl ? feedUrl.replace(/^https?:\/\//i, 'webcal://') : '';
   var gcalSubUrl = feedUrl ? ('https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcalFeedUrl)) : '';
@@ -8755,7 +8817,7 @@ async function testGoogleCalendarConnection(){
   var calId = inp ? inp.value.trim() : getUserCalendarId();
   var uId = getActiveUsuarioId();
   var feedUrl = (scriptUrl() && scriptUrl() !== 'demo')
-    ? (scriptUrl() + '?action=calendar_feed&usuarioId=' + encodeURIComponent(uId || calId) + (calId ? ('&email=' + encodeURIComponent(calId)) : ''))
+    ? (scriptUrl() + '?action=calendar_feed&usuarioId=' + encodeURIComponent(uId || calId))
     : '';
 
   if(!feedUrl){
@@ -9562,7 +9624,6 @@ function renderAgendaTab(){
   reconcileSchedulesWithEntries();
   updateGCalBannerUI();
   verificarConexaoGCalSilenciosa();
-  updateCheckinTabVisibility();
   populateAgendaFilters();
 
   var scopeBtn = document.getElementById('agendaToggleScopeBtn');
@@ -9775,11 +9836,13 @@ function renderAgendaTab(){
     var actionsHtml = '';
     if(st === 'Agendado'){
       actionsHtml = '<div class="sched-actions">' +
-        '<button class="btn small primary" style="background:var(--ok);padding:7px 12px;" onclick="completeScheduleCheckin(\''+sc.id+'\')">✓ Check-in</button>' +
-        '<button class="btn small accent" style="padding:7px 12px;" onclick="openNewEvolution(\''+evoPatId+'\', \''+(sc.data||'')+'\', \''+(sc.hora||'')+'\')" title="Lançar evolução clínica deste paciente">🩺 Evolução</button>' +
-        '<button class="btn small ghost" style="padding:7px 10px;" onclick="openEditScheduleModal(\''+sc.id+'\')">✎ Remarcar</button>' +
-        '<button class="btn small ghost" style="padding:7px 10px;" onclick="openScheduleInGCalUrl(\''+sc.id+'\')" title="Abrir diretamente no aplicativo Google Agenda">📅 Google Agenda</button>' +
-        '<button class="btn small danger" style="padding:7px 10px;" onclick="cancelScheduleStatus(\''+sc.id+'\')" title="Marcar como Cancelado e recalcular rota do dia">✕ Cancelar</button>' +
+        '<button type="button" class="sched-btn-checkin" onclick="completeScheduleCheckin(\''+sc.id+'\')">✓ Fazer Check-in</button>' +
+        '<div class="sched-actions-row">' +
+          '<button class="btn small accent" onclick="openNewEvolution(\''+evoPatId+'\', \''+(sc.data||'')+'\', \''+(sc.hora||'')+'\')" title="Lançar evolução clínica deste paciente">🩺 Evolução</button>' +
+          '<button class="btn small ghost" onclick="openEditScheduleModal(\''+sc.id+'\')">✎ Remarcar</button>' +
+          '<button class="btn small ghost" onclick="openScheduleInGCalUrl(\''+sc.id+'\')" title="Abrir diretamente no aplicativo Google Agenda">📅 Agenda</button>' +
+          '<button class="btn small danger" onclick="cancelScheduleStatus(\''+sc.id+'\')" title="Marcar como Cancelado e recalcular rota do dia">✕ Cancelar</button>' +
+        '</div>' +
       '</div>';
     } else if(st === 'Cancelado'){
       actionsHtml = '<div class="sched-actions">' +
@@ -9897,215 +9960,6 @@ function renderAgendaCalendar(year, month, monthSchedules){
   html += '</div>';
   calEl.innerHTML = html;
 }
-/* ---------- Controle & Renderização da Aba Check-in Diário ---------- */
-function updateCheckinTabVisibility(){
-  var btn = document.getElementById('tabBtnCheckin');
-  if(btn){
-    btn.classList.remove('hidden');
-  }
-}
-
-var checkinSelectedDate = isoDate(new Date());
-
-function changeCheckinDay(delta){
-  if(delta === 0){
-    checkinSelectedDate = isoDate(new Date());
-  } else {
-    var parts = (checkinSelectedDate || isoDate(new Date())).split('-');
-    var d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    d.setDate(d.getDate() + delta);
-    checkinSelectedDate = isoDate(d);
-  }
-  renderCheckinTab();
-}
-
-function setCheckinDate(isoStr){
-  if(!isoStr) return;
-  checkinSelectedDate = isoStr;
-  renderCheckinTab();
-}
-
-function triggerCheckinDatePicker(){
-  var inp = document.getElementById('checkinDateHiddenInput');
-  if(!inp) return;
-  inp.value = checkinSelectedDate;
-  if(typeof inp.showPicker === 'function'){
-    inp.showPicker();
-  } else {
-    inp.click();
-  }
-}
-
-function renderCheckinTab(){
-  var dtEl = document.getElementById('checkinCurrentDayTime');
-  var badgeEl = document.getElementById('checkinDayRelativeBadge');
-  var statsEl = document.getElementById('checkinStatsSummary');
-  var backTodayBtn = document.getElementById('checkinBackToTodayBtn');
-  var listEl = document.getElementById('checkinTodayList');
-  if(!listEl) return;
-
-  if(!checkinSelectedDate){
-    checkinSelectedDate = isoDate(new Date());
-  }
-
-  var now = new Date();
-  var todayIso = isoDate(now);
-  var targetParts = checkinSelectedDate.split('-');
-  var targetDate = new Date(parseInt(targetParts[0], 10), parseInt(targetParts[1], 10) - 1, parseInt(targetParts[2], 10));
-  var weekdayNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
-  var weekdayStr = weekdayNames[targetDate.getDay()];
-
-  // Diferença em dias relativa a hoje (d0, d+1, d-1, d+2, etc.)
-  var msPerDay = 86400000;
-  var dNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  var dTarget = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-  var diffDays = Math.round((dTarget - dNow) / msPerDay);
-
-  var relText = 'Hoje';
-  var relBg = '#eff6ff';
-  var relColor = '#1d4ed8';
-
-  if(diffDays === 0){
-    relText = 'Hoje';
-    relBg = '#eff6ff';
-    relColor = '#1d4ed8';
-    if(backTodayBtn) backTodayBtn.classList.add('hidden');
-  } else if(diffDays === 1){
-    relText = 'Amanhã (D+1)';
-    relBg = '#f0fdf4';
-    relColor = '#15803d';
-    if(backTodayBtn) backTodayBtn.classList.remove('hidden');
-  } else if(diffDays === -1){
-    relText = 'Ontem (D-1)';
-    relBg = '#fef3c7';
-    relColor = '#b45309';
-    if(backTodayBtn) backTodayBtn.classList.remove('hidden');
-  } else if(diffDays > 1){
-    relText = 'D+' + diffDays;
-    relBg = '#f5f3ff';
-    relColor = '#6d28d9';
-    if(backTodayBtn) backTodayBtn.classList.remove('hidden');
-  } else {
-    relText = 'D' + diffDays;
-    relBg = '#f3f4f6';
-    relColor = '#4b5563';
-    if(backTodayBtn) backTodayBtn.classList.remove('hidden');
-  }
-
-  if(badgeEl){
-    badgeEl.textContent = relText;
-    badgeEl.style.background = relBg;
-    badgeEl.style.color = relColor;
-  }
-
-  if(dtEl){
-    dtEl.textContent = weekdayStr + ', ' + formatDateBR(checkinSelectedDate) + (diffDays === 0 ? (' · ' + isoTime(now)) : '');
-  }
-
-  // Filtra agendamentos do dia selecionado
-  var dayScheds = (schedules || []).filter(function(sc){
-    if(sc.data !== checkinSelectedDate) return false;
-    if(isBlockSchedule(sc)) return false;
-    if(sc.status === 'Cancelado' || sc.status === 'Ausência') return false;
-    return true;
-  }).sort(function(a, b){
-    return String(a.hora || '').localeCompare(String(b.hora || ''));
-  });
-
-  var pendingScheds = dayScheds.filter(function(sc){
-    return sc.status !== 'Realizado';
-  });
-  var doneCount = dayScheds.filter(function(sc){
-    return sc.status === 'Realizado';
-  }).length;
-
-  if(statsEl){
-    if(dayScheds.length === 0){
-      statsEl.textContent = 'Nenhum atendimento agendado';
-    } else {
-      statsEl.textContent = pendingScheds.length + ' a realizar • ' + doneCount + ' realizado' + (doneCount !== 1 ? 's' : '');
-    }
-  }
-
-  if(pendingScheds.length === 0){
-    if(doneCount > 0){
-      listEl.innerHTML = '<div class="card" style="margin-bottom:12px;padding:26px 16px;text-align:center;background:linear-gradient(180deg,#f0fdf4 0%,#ffffff 100%);border:1px solid #bbf7d0;border-radius:14px;box-shadow:var(--shadow-soft);">' +
-        '<div style="font-size:38px;margin-bottom:8px;">🎉</div>' +
-        '<div style="font-size:16px;font-weight:800;color:#15803d;margin-bottom:4px;">Check-ins de ' + formatDateBR(checkinSelectedDate) + ' concluídos!</div>' +
-        '<div style="font-size:13px;color:var(--ink-soft);max-width:320px;margin:0 auto 14px auto;line-height:1.4;">' +
-          'Todos os atendimentos agendados para este dia foram realizados (' + doneCount + ' atendimento' + (doneCount > 1 ? 's' : '') + '). Você pode conferir os detalhes na <strong>Agenda</strong> ou no <strong>Financeiro</strong>.' +
-        '</div>' +
-        '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
-          '<button type="button" class="btn ghost small" style="width:auto;font-size:12px;border-color:#bbf7d0;color:#15803d;" onclick="switchMainTab(\'agenda\')">📅 Ver na Agenda</button>' +
-          '<button type="button" class="btn ghost small" style="width:auto;font-size:12px;border-color:#bbf7d0;color:#15803d;" onclick="switchMainTab(\'financeiro\')">💰 Ver no Financeiro</button>' +
-        '</div>' +
-      '</div>';
-    } else {
-      listEl.innerHTML = '<div class="empty" style="padding:28px 16px;">' +
-        '<div class="icon">📅</div>' +
-        '<h3>Nenhum paciente agendado</h3>' +
-        '<p>Data: ' + formatDateBR(checkinSelectedDate) + ' (' + weekdayStr + '). Toque abaixo para agendar ou registrar um atendimento avulso.</p>' +
-        '<div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;">' +
-          '<button type="button" class="btn primary small" style="width:auto;" onclick="openScheduleModal(\'\', \''+checkinSelectedDate+'\')">+ Agendar Paciente neste dia</button>' +
-        '</div>' +
-      '</div>';
-    }
-    return;
-  }
-
-  var html = pendingScheds.map(function(sc){
-    var dispName = getSchedulePatientDisplayName(sc);
-    var p = getSchedulePatientObj(sc);
-    var addr = p ? [p.endereco, p.bairro].filter(Boolean).join(', ') : '';
-
-    return '<div id="checkinCard_' + sc.id + '" class="card" style="margin-bottom:12px;padding:14px;border:1px solid var(--line);background:var(--card-bg, #fff);border-radius:12px;transition:all 0.22s ease;">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">' +
-        '<div style="display:flex;align-items:center;gap:8px;">' +
-          '<span style="font-size:15px;font-weight:800;color:var(--primary-deep);">' + escapeHtml(sc.hora || '--:--') + '</span>' +
-          '<span style="font-size:11.5px;color:var(--ink-soft);">(' + (parseInt(sc.duracaoMin, 10) || 50) + ' min)</span>' +
-        '</div>' +
-        '<span class="tag" style="background:#fef3c7;color:#b45309;font-weight:700;">Previsto</span>' +
-      '</div>' +
-
-      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">' +
-        '<div style="width:40px;height:40px;border-radius:10px;overflow:hidden;flex-shrink:0;">' + renderPatientAvatar(p) + '</div>' +
-        '<div style="min-width:0;flex:1;">' +
-          '<div style="font-size:15px;font-weight:700;color:var(--ink);">' + escapeHtml(dispName) + '</div>' +
-          (addr ? '<div style="font-size:11.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ' + escapeHtml(addr) + '</div>' : '') +
-        '</div>' +
-      '</div>' +
-
-      '<div style="margin-top:10px;">' +
-        '<button type="button" class="btn primary" style="width:100%;padding:12px;font-size:14px;font-weight:700;background:#16a34a;border-color:#16a34a;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:6px;" onclick="doCheckinFromTab(\''+sc.id+'\')">' +
-          '<span>✓ Fazer Check-in</span>' +
-        '</button>' +
-      '</div>' +
-    '</div>';
-  }).join('');
-
-  listEl.innerHTML = html;
-}
-
-async function doCheckinFromTab(schedId){
-  var card = document.getElementById('checkinCard_' + schedId);
-  if(card){
-    card.style.transition = 'all 0.22s ease';
-    card.style.transform = 'translateX(40px)';
-    card.style.opacity = '0';
-  }
-  await completeScheduleCheckin(schedId, true);
-  showToast('✓ Check-in realizado! Atendimento concluído e lançado no financeiro.', 'ok');
-  setTimeout(function(){
-    renderCheckinTab();
-  }, 200);
-}
-
-async function undoCheckinFromTab(schedId){
-  await cancelScheduleCheckin(schedId);
-  renderCheckinTab();
-}
-
-
 var schedDowTimes = {};
 var schedDowCustom = {};
 var schedActivePreset = '';
@@ -12179,8 +12033,6 @@ async function saveSetup(){
     localStorage.setItem('ff_car_kml', String(kmlVal));
     localStorage.setItem('ff_gas_price', String(gasVal));
     config = newConfig;
-    var demoBanner = document.getElementById('demoModeBanner');
-    if(demoBanner) demoBanner.style.display = (scriptUrlVal === 'demo') ? 'flex' : 'none';
   }catch(e){
     errEl.textContent = 'Não foi possível salvar localmente.';
     errEl.classList.remove('hidden');
@@ -12227,6 +12079,89 @@ async function saveSetup(){
   await loadData();
 }
 
+function abrirModalPinAcesso(){
+  var hasPin = !!(config && config.hasPin);
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal">' +
+      '<div class="grabber"></div>' +
+      '<h2>🔐 ' + (hasPin ? 'Alterar PIN de Acesso' : 'Definir PIN de Acesso') + '</h2>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:12px;line-height:1.45;">' +
+        'Seu PIN (4 a 8 dígitos numéricos) protege sua conta quando você ou outra pessoa tentar sincronizar usando seu e-mail em um novo aparelho.' +
+      '</p>' +
+      (hasPin ? (
+        '<label>PIN Atual</label>' +
+        '<input id="modalCurrentPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" placeholder="Digite seu PIN atual">'
+      ) : '') +
+      '<label>' + (hasPin ? 'Novo PIN (4 a 8 dígitos)' : 'PIN de Acesso (4 a 8 dígitos)') + '</label>' +
+      '<input id="modalNewPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="Ex: 1234">' +
+      '<label>Confirmar Novo PIN</label>' +
+      '<input id="modalConfirmPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="Repita o PIN">' +
+      '<div id="pinModalError" class="error-banner hidden" style="margin-top:8px;"></div>' +
+      '<div class="btn-row" style="margin-top:14px;">' +
+        '<button class="btn primary" type="button" id="btnSalvarPinModal" style="width:100%;" onclick="salvarNovoPinAcesso()">Salvar PIN</button>' +
+      '</div>' +
+      '<div class="btn-row" style="margin-top:8px;">' +
+        '<button class="btn ghost" type="button" style="width:100%;" onclick="closeModal()">Cancelar</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+}
+
+async function salvarNovoPinAcesso(){
+  var hasPin = !!(config && config.hasPin);
+  var curInp = document.getElementById('modalCurrentPinInput');
+  var newInp = document.getElementById('modalNewPinInput');
+  var confInp = document.getElementById('modalConfirmPinInput');
+  var errEl = document.getElementById('pinModalError');
+  var btn = document.getElementById('btnSalvarPinModal');
+  if(errEl) errEl.classList.add('hidden');
+
+  var curPin = curInp ? curInp.value.replace(/\s+/g, '') : '';
+  var newPin = newInp ? newInp.value.replace(/\s+/g, '') : '';
+  var confPin = confInp ? confInp.value.replace(/\s+/g, '') : '';
+
+  if(hasPin && !/^\d{4,8}$/.test(curPin)){
+    errEl.textContent = 'Informe seu PIN atual.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  if(!/^\d{4,8}$/.test(newPin)){
+    errEl.textContent = 'O novo PIN deve conter entre 4 e 8 dígitos numéricos.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  if(newPin !== confPin){
+    errEl.textContent = 'A confirmação do PIN não confere.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  if(btn){ btn.disabled = true; btn.textContent = 'Salvando PIN...'; }
+  try {
+    await postAction({
+      action: 'update_pin',
+      currentPin: curPin,
+      newPin: newPin
+    });
+    if(config){
+      config.hasPin = true;
+      try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
+    }
+    var pinStatus = document.getElementById('pinSecurityStatusText');
+    if(pinStatus) pinStatus.textContent = '🔒 Conta protegida por PIN de Acesso';
+    closeModal();
+    showToast('🔒 PIN de acesso salvo com sucesso!', 'ok');
+  } catch(err) {
+    if(errEl){
+      errEl.textContent = err.message || 'Não foi possível salvar o PIN.';
+      errEl.classList.remove('hidden');
+    }
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = 'Salvar PIN'; }
+  }
+}
+
 var _settingsOpen = false;
 
 function openSettings(){
@@ -12250,6 +12185,22 @@ function openSettings(){
       boxSheet.classList.remove('hidden');
     } else {
       boxSheet.classList.add('hidden');
+    }
+  }
+  var pinFieldGroup = document.getElementById('setupPinFieldGroup');
+  if(pinFieldGroup) pinFieldGroup.classList.add('hidden');
+  var boxPin = document.getElementById('boxPinSecurity');
+  var pinStatus = document.getElementById('pinSecurityStatusText');
+  if(boxPin){
+    if(scriptUrl() !== 'demo'){
+      boxPin.classList.remove('hidden');
+      if(pinStatus){
+        pinStatus.textContent = (config && config.hasPin)
+          ? '🔒 Conta protegida por PIN de Acesso'
+          : '⚠️ Defina um PIN de Acesso para proteger sua sincronização';
+      }
+    } else {
+      boxPin.classList.add('hidden');
     }
   }
 
@@ -12563,8 +12514,6 @@ async function init(){
     document.getElementById('mainScreen').classList.remove('hidden');
     document.getElementById('fab').classList.remove('hidden');
     document.getElementById('providerNameDisplay').textContent = config.providerName || 'Atendimentos';
-    var demoBanner = document.getElementById('demoModeBanner');
-    if(demoBanner) demoBanner.style.display = (config.scriptUrl === 'demo') ? 'flex' : 'none';
     updateMonthLabel();
     switchMainTab(savedTab);
     await loadData();
@@ -12962,231 +12911,6 @@ function limparLogsDev(){
     localStorage.setItem(LOCAL_VIEWS_KEY, '1');
     alert('Histórico de acessos locais redefinido.');
     openDevModal();
-  }
-}
-
-/* ============================================================
-   MÓDULO: ONBOARDING INTELIGENTE COM GOOGLE
-   1) Conectar com Conta Google
-   2) Criar Planilha Google Sheets no Drive para Banco & Backup
-   3) Vincular Google Agenda Automaticamente
-   ============================================================ */
-var _googleAccessToken = null;
-
-async function handleGoogleOneClickOnboarding(){
-  var fb = document.getElementById('googleStatusFeedback');
-  var btn = document.getElementById('btnGoogleAuthOnboarding');
-  if(btn) btn.disabled = true;
-
-  if(fb){
-    fb.style.display = 'block';
-    fb.style.background = '#e0f2fe';
-    fb.style.color = '#0369a1';
-    fb.style.border = '1px solid #7dd3fc';
-    fb.innerHTML = '⏳ Conectando ao Google... Autorize na janela pop-up que se abrir.<br><small style="color:#0284c7;">Se a janela não aparecer ou fechar, você pode prosseguir normalmente pelo formulário abaixo ou Modo Demonstração.</small>';
-  }
-
-  var clientId = obterGoogleClientId();
-
-  // Watchdog timer: evita travar a interface se o pop-up for bloqueado ou fechado sem resposta
-  var watchdogTimer = setTimeout(function(){
-    if(btn) btn.disabled = false;
-    if(fb && fb.innerHTML.indexOf('Conectando') > -1){
-      fb.style.background = '#fffbeb';
-      fb.style.color = '#92400e';
-      fb.style.border = '1px solid #fde68a';
-      fb.innerHTML = '⚠️ <b>A janela do Google não concluiu a conexão</b> (o pop-up pode ter sido bloqueado pelo navegador ou rejeitado pela conta).<br><br>' +
-        '👉 <b>Como você deseja prosseguir?</b><br>' +
-        '• <button type="button" class="btn ghost small" onclick="ativarModoDemonstracao()" style="background:#ffffff;color:#1e3a8a;font-weight:700;margin:4px 0;padding:3px 10px;">✨ Entrar no Modo Demonstração</button> (Use o app agora mesmo sem planilha!)<br>' +
-        '• Ou preencha seu Nome e link da Planilha no formulário logo abaixo.';
-    }
-  }, 7000);
-
-  // Verifica se o SDK do Google Identity Services carregou
-  if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
-    clearTimeout(watchdogTimer);
-    if(btn) btn.disabled = false;
-    var emailManual = prompt('Digite seu e-mail do Google (Gmail) para vincular à sua Google Agenda e Planilha:');
-    if (emailManual && emailManual.indexOf('@') > -1) {
-      document.getElementById('calendarIdInput').value = emailManual.trim();
-      document.getElementById('providerContactInput').value = emailManual.trim();
-      if(fb){
-        fb.style.background = '#dcfce7';
-        fb.style.color = '#166534';
-        fb.style.border = '1px solid #86efac';
-        fb.innerHTML = '✅ Google Agenda vinculada ao e-mail: <b>' + escapeHtml(emailManual) + '</b>!<br>Agora prossiga informando seu Nome e o Link da Planilha abaixo.';
-      }
-    }
-    return;
-  }
-
-  try {
-    var tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: clientId,
-      scope: 'openid email profile https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets',
-      error_callback: function(nonOAuthErr){
-        clearTimeout(watchdogTimer);
-        if(btn) btn.disabled = false;
-        if(fb){
-          fb.style.background = '#fffbeb';
-          fb.style.color = '#92400e';
-          fb.style.border = '1px solid #fde68a';
-          fb.innerHTML = '⚠️ <b>Pop-up do Google não concluído (' + escapeHtml(nonOAuthErr.type || 'fechado') + ').</b><br>' +
-            'Você pode preencher o formulário abaixo diretamente ou clicar em <a href="javascript:void(0)" onclick="ativarModoDemonstracao()" style="font-weight:700;color:#1e3a8a;text-decoration:underline;">✨ Entrar no Modo Demonstração</a>.';
-        }
-      },
-      callback: async function(resp){
-        clearTimeout(watchdogTimer);
-        if(btn) btn.disabled = false;
-        if (resp.error) {
-          if(fb){
-            fb.style.background = '#fff1f2';
-            fb.style.color = '#9f1239';
-            fb.style.border = '1px solid #fda4af';
-            fb.innerHTML = '⚠️ Não foi possível autenticar via Google (' + escapeHtml(resp.error) + '). Você pode preencher seus dados manualmente abaixo sem problemas, ou usar o Modo Demonstração.';
-          }
-          return;
-        }
-        _googleAccessToken = resp.access_token;
-        await processGoogleOnboardingWithToken(resp.access_token);
-      }
-    });
-
-    tokenClient.requestAccessToken({ prompt: 'consent' });
-  } catch(err) {
-    clearTimeout(watchdogTimer);
-    if(btn) btn.disabled = false;
-    if(fb){
-      fb.style.background = '#fff1f2';
-      fb.style.color = '#9f1239';
-      fb.style.border = '1px solid #fda4af';
-      fb.innerHTML = '⚠️ ' + escapeHtml(err.message) + '<br>Você pode preencher o formulário manualmente abaixo ou testar no Modo Demonstração.';
-    }
-  }
-}
-
-async function processGoogleOnboardingWithToken(token){
-  var fb = document.getElementById('googleStatusFeedback');
-  if(fb) fb.innerHTML = '⏳ Obtendo seus dados do Google...';
-
-  var userProfile = null;
-  try {
-    var r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { 'Authorization': 'Bearer ' + token }
-    });
-    if(r.ok) userProfile = await r.json();
-  } catch(e){}
-
-  var userEmail = (userProfile && userProfile.email) ? userProfile.email : '';
-  var userName = (userProfile && userProfile.name) ? userProfile.name : '';
-
-  if(userName && document.getElementById('providerNameInput') && !document.getElementById('providerNameInput').value){
-    document.getElementById('providerNameInput').value = userName;
-  }
-  if(userEmail){
-    if(document.getElementById('calendarIdInput')) document.getElementById('calendarIdInput').value = userEmail;
-    try { localStorage.setItem('ff_calendar_id', userEmail); } catch(e){}
-  }
-
-  // Registra o evento de login
-  contabilizarAcesso('Login Google Onboarding: ' + (userEmail || userName));
-
-  if(fb) fb.innerHTML = '⏳ Criando planilha <strong>FisioFlow - Banco de Dados & Backup</strong> no seu Google Drive...';
-
-  // Cria a planilha no Google Drive do usuário via Google Sheets API v4
-  var createdSheet = await createGoogleSpreadsheetWithHeaders(token);
-
-  if (createdSheet && createdSheet.spreadsheetId) {
-    var sheetUrl = 'https://docs.google.com/spreadsheets/d/' + createdSheet.spreadsheetId + '/edit';
-    if(fb){
-      fb.style.background = '#dcfce7';
-      fb.style.color = '#166534';
-      fb.style.border = '1px solid #86efac';
-      fb.innerHTML = '🎉 <strong>Tudo Vinculado com Sucesso!</strong><br>' +
-        '1. Conta Google conectada: <b>' + escapeHtml(userName || userEmail) + '</b><br>' +
-        '2. Google Agenda sincronizada com: <b>' + escapeHtml(userEmail) + '</b><br>' +
-        '3. Planilha criada no seu Google Drive: <a href="' + sheetUrl + '" target="_blank" rel="noopener noreferrer" style="color:#15803d;font-weight:700;text-decoration:underline;">Abrir Planilha no Drive ↗</a><br><br>' +
-        '<div style="background:#ffffff;border:1px solid #86efac;border-radius:8px;padding:8px 10px;margin-top:6px;font-size:11.5px;color:#1e3a8a;">' +
-          '⚡ <strong>Último passo para ativação:</strong><br>' +
-          'Para que a planilha salve e leia dados direto do seu app, o Google exige implantar o Apps Script uma única vez:<br>' +
-          '1. <a href="' + sheetUrl + '" target="_blank" rel="noopener noreferrer" style="font-weight:700;text-decoration:underline;color:#2563eb;">Abra sua Planilha</a> e clique em <b>Extensões > Apps Script</b>.<br>' +
-          '2. <button type="button" class="btn ghost small" onclick="copiarCodigoCodeGs()" style="display:inline-flex;padding:2px 8px;font-size:11px;margin:2px 0;">📋 Copiar Código Code.gs</button> e cole lá substituindo tudo.<br>' +
-          '3. Clique em <b>Implantar > Nova Implantação > App da Web</b> (Acesso: Qualquer pessoa) e cole a URL /exec gerada no campo abaixo!' +
-        '</div>';
-    }
-  } else {
-    if(fb){
-      fb.style.background = '#dcfce7';
-      fb.style.color = '#166534';
-      fb.style.border = '1px solid #86efac';
-      fb.innerHTML = '✅ <strong>Google Agenda vinculada com sucesso!</strong> (' + escapeHtml(userEmail) + ')<br>' +
-        'Preencha seu Nome e o Link da Planilha abaixo para concluir.';
-    }
-  }
-}
-
-async function createGoogleSpreadsheetWithHeaders(token){
-  try {
-    var body = {
-      properties: { title: 'FisioFlow — Banco de Dados & Backup' },
-      sheets: [
-        { properties: { title: 'Pacientes', gridProperties: { rowCount: 100, columnCount: 25 } } },
-        { properties: { title: 'Atendimentos', gridProperties: { rowCount: 200, columnCount: 15 } } },
-        { properties: { title: 'Evolucoes', gridProperties: { rowCount: 200, columnCount: 15 } } },
-        { properties: { title: 'Agendamentos', gridProperties: { rowCount: 200, columnCount: 15 } } },
-        { properties: { title: 'Configuracao', gridProperties: { rowCount: 20, columnCount: 5 } } }
-      ]
-    };
-
-    var res = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(body)
-    });
-
-    if (!res.ok) return null;
-    var data = await res.json();
-    var sId = data.spreadsheetId;
-
-    // Grava cabeçalhos em cada aba
-    var headerPayload = {
-      valueInputOption: 'RAW',
-      data: [
-        {
-          range: 'Pacientes!A1:V1',
-          values: [['Id', 'Nome', 'NomeFantasia', 'OldNome', 'Arquivado', 'Foto', 'Telefone', 'Contato2', 'Endereco', 'Bairro', 'Cidade', 'ValorPadrao', 'FormaPgtoPadrao', 'FreqSemanal', 'TCLE', 'Contrato', 'CpfRg', 'Nascimento', 'DiagnosticoClinico', 'DiagnosticoFuncional', 'ObjetivosTerapeuticos', 'CriadoEm']]
-        },
-        {
-          range: 'Atendimentos!A1:K1',
-          values: [['Id', 'PacienteId', 'PacienteNome', 'Data', 'Hora', 'Valor', 'Status', 'FormaPagamento', 'PagoEm', 'Observacoes', 'CriadoEm']]
-        },
-        {
-          range: 'Evolucoes!A1:J1',
-          values: [['Id', 'PacienteId', 'PacienteNome', 'Data', 'Hora', 'PA', 'FC', 'QueixaEstado', 'Conduta', 'CriadoEm']]
-        },
-        {
-          range: 'Agendamentos!A1:I1',
-          values: [['Id', 'PacienteId', 'PacienteNome', 'Data', 'Hora', 'DuracaoMin', 'Status', 'CalendarEventId', 'CriadoEm']]
-        }
-      ]
-    };
-
-    await fetch('https://sheets.googleapis.com/v4/spreadsheets/' + sId + '/values:batchUpdate', {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + token,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(headerPayload)
-    });
-
-    return data;
-  } catch(e){
-    console.warn('Erro ao criar planilha via Sheets API:', e);
-    return null;
   }
 }
 

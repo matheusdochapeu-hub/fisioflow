@@ -43,8 +43,35 @@ function ensureHeaders_(sheet, expectedHeaders) {
 
 var _currentSS_ = null;
 var _activeResolvedUserId_ = '';
+var _activeResolvedHasPin_ = false;
 var SHEET_USUARIOS = '_Usuarios';
-var USUARIOS_HEADERS = ['UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl', 'CriadoEm', 'UltimoAcesso'];
+var USUARIOS_HEADERS = ['UsuarioId', 'Email', 'Nome', 'Documento', 'SpreadsheetId', 'SpreadsheetUrl', 'CriadoEm', 'UltimoAcesso', 'PinHash'];
+
+function normalizeAccessPin_(pin) {
+  return String(pin === undefined || pin === null ? '' : pin).replace(/\s+/g, '');
+}
+
+function isValidAccessPin_(pin) {
+  return /^\d{4,8}$/.test(normalizeAccessPin_(pin));
+}
+
+function hashAccessPin_(pin, salt) {
+  var cleanPin = normalizeAccessPin_(pin);
+  if (!cleanPin) return '';
+  var input = 'ff_pin_v1:' + String(salt || '').trim().toLowerCase() + ':' + cleanPin;
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input, Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < digest.length; i++) {
+    var b = digest[i];
+    if (b < 0) b += 256;
+    var h = b.toString(16);
+    hex += (h.length === 1 ? '0' : '') + h;
+  }
+  return hex;
+}
+var DRIVE_USERS_FOLDER_NAME = 'FisioFlow - Planilhas de Usuários';
+var DRIVE_ORPHANS_SUBFOLDER_NAME = '_Duplicadas_Revisar';
+var PROP_USERS_FOLDER_ID = 'FISIOFLOW_USERS_FOLDER_ID';
 
 function getActiveOrTargetSpreadsheet_() {
   if (_currentSS_) return _currentSS_;
@@ -55,87 +82,400 @@ function getActiveOrTargetSpreadsheet_() {
   }
 }
 
-function resolveSpreadsheet_(usuarioId, meta) {
+/**
+ * Localiza ou cria automaticamente a pasta dedicada no Google Drive da conta executora
+ * (matheusrodrigues1917@usp.br) onde todas as planilhas de usuários do FisioFlow são organizadas.
+ */
+function getOrCreateUsersDriveFolder_() {
+  var props = null;
+  try { props = PropertiesService.getScriptProperties(); } catch(e){}
+
+  if (props) {
+    var savedId = props.getProperty(PROP_USERS_FOLDER_ID);
+    if (savedId) {
+      try {
+        var existingFolder = DriveApp.getFolderById(savedId);
+        if (existingFolder && !existingFolder.isTrashed()) {
+          return existingFolder;
+        }
+      } catch(eFolder) {}
+    }
+  }
+
+  var folders = DriveApp.getFoldersByName(DRIVE_USERS_FOLDER_NAME);
+  while (folders.hasNext()) {
+    var f = folders.next();
+    if (f && !f.isTrashed()) {
+      if (props) {
+        try { props.setProperty(PROP_USERS_FOLDER_ID, f.getId()); } catch(eProp){}
+      }
+      return f;
+    }
+  }
+
+  var created = DriveApp.createFolder(DRIVE_USERS_FOLDER_NAME);
+  if (props && created) {
+    try { props.setProperty(PROP_USERS_FOLDER_ID, created.getId()); } catch(eProp2){}
+  }
+  return created;
+}
+
+/** Move um arquivo do Drive para dentro da pasta oficial de planilhas do FisioFlow. */
+function moveFileToUsersFolder_(fileId) {
+  if (!fileId) return false;
+  try {
+    var folder = getOrCreateUsersDriveFolder_();
+    if (!folder) return false;
+    var file = DriveApp.getFileById(fileId);
+    if (!file) return false;
+    file.moveTo(folder);
+    return true;
+  } catch(moveErr) {
+    console.warn('Aviso ao mover planilha ' + fileId + ' para a pasta ' + DRIVE_USERS_FOLDER_NAME + ':', moveErr);
+    return false;
+  }
+}
+
+/** Verifica se uma planilha está completamente vazia nas abas clínicas/financeiras. */
+function isSpreadsheetEmptyOfUserData_(ss) {
+  if (!ss) return true;
+  var sheetsToCheck = [SHEET_PAC, SHEET_ATEND, SHEET_EVO, SHEET_AGEND];
+  for (var i = 0; i < sheetsToCheck.length; i++) {
+    var sh = ss.getSheetByName(sheetsToCheck[i]);
+    if (sh && sh.getLastRow() > 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Ferramenta de manutenção (execute 1 vez no editor do Apps Script pela conta matheusrodrigues1917@usp.br):
+ * 1. Garante/cria a pasta "FisioFlow - Planilhas de Usuários" no Drive.
+ * 2. Move todas as planilhas válidas registradas em "_Usuarios" para dentro dessa pasta.
+ * 3. Deduplica eventuais linhas repetidas em "_Usuarios".
+ * 4. Identifica planilhas órfãs "FisioFlow — ..." que não estão em "_Usuarios":
+ *    - Se estiverem 100% vazias (criadas pelo bug anterior), move para a lixeira.
+ *    - Se tiverem algum dado clínico/financeiro, NÃO apaga: move para "_Duplicadas_Revisar" para conferência manual.
+ */
+function organizarELimparPlanilhasFisioFlow() {
+  var masterSs = SpreadsheetApp.getActiveSpreadsheet();
+  if (!masterSs) throw new Error('Planilha master não encontrada.');
+  var masterId = masterSs.getId();
+
+  var usersFolder = getOrCreateUsersDriveFolder_();
+  var uSheet = masterSs.getSheetByName(SHEET_USUARIOS);
+  var validSheetIds = {};
+  var movedValid = 0;
+  var trashedEmptyOrphans = 0;
+  var movedDataOrphans = 0;
+  var dedupedRows = 0;
+
+  if (uSheet && uSheet.getLastRow() > 1) {
+    var rows = uSheet.getDataRange().getValues();
+    var seenEmails = {};
+    var seenUids = {};
+    var rowsToDelete = [];
+
+    for (var i = 1; i < rows.length; i++) {
+      var uid = String(rows[i][0] || '').trim().toLowerCase();
+      var em = String(rows[i][1] || '').trim().toLowerCase();
+      var sid = String(rows[i][4] || '').trim();
+      var isDup = (em && seenEmails[em]) || (uid && seenUids[uid]);
+
+      if (isDup) {
+        rowsToDelete.push(i + 1);
+        continue;
+      }
+
+      if (sid) {
+        try {
+          var fValid = DriveApp.getFileById(sid);
+          if (fValid && !fValid.isTrashed()) {
+            validSheetIds[sid] = true;
+            if (em) seenEmails[em] = sid;
+            if (uid) seenUids[uid] = sid;
+            fValid.moveTo(usersFolder);
+            movedValid++;
+          }
+        } catch(errValid) {
+          console.warn('Planilha registrada inacessível (' + sid + '):', errValid);
+        }
+      }
+    }
+
+    for (var d = rowsToDelete.length - 1; d >= 0; d--) {
+      uSheet.deleteRow(rowsToDelete[d]);
+      dedupedRows++;
+    }
+  }
+
+  var reviewFolder = null;
+  function getReviewFolder_() {
+    if (reviewFolder) return reviewFolder;
+    var subIt = usersFolder.getFoldersByName(DRIVE_ORPHANS_SUBFOLDER_NAME);
+    if (subIt.hasNext()) {
+      reviewFolder = subIt.next();
+    } else {
+      reviewFolder = usersFolder.createFolder(DRIVE_ORPHANS_SUBFOLDER_NAME);
+    }
+    return reviewFolder;
+  }
+
+  var query = "mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false and title contains 'FisioFlow'";
+  var files = DriveApp.searchFiles(query);
+  while (files.hasNext()) {
+    var file = files.next();
+    var fid = file.getId();
+    var fname = file.getName() || '';
+    if (fid === masterId) continue;
+    if (validSheetIds[fid]) continue;
+    if (fname.indexOf('FisioFlow — ') !== 0 && fname.indexOf('FisioFlow - ') !== 0) continue;
+
+    try {
+      var orphanSs = SpreadsheetApp.openById(fid);
+      if (isSpreadsheetEmptyOfUserData_(orphanSs)) {
+        file.setTrashed(true);
+        trashedEmptyOrphans++;
+      } else {
+        file.moveTo(getReviewFolder_());
+        movedDataOrphans++;
+      }
+    } catch(errOrphan) {
+      console.warn('Erro ao inspecionar planilha órfã ' + fname + ' (' + fid + '):', errOrphan);
+    }
+  }
+
+  var summary = {
+    pastaOficial: usersFolder.getName(),
+    pastaUrl: usersFolder.getUrl(),
+    planilhasValidasMovidas: movedValid,
+    linhasDuplicadasRemovidasEmUsuarios: dedupedRows,
+    planilhasOrfasVaziasNaLixeira: trashedEmptyOrphans,
+    planilhasOrfasComDadosParaRevisar: movedDataOrphans
+  };
+  Logger.log('Resumo organização FisioFlow: ' + JSON.stringify(summary));
+  return summary;
+}
+
+/**
+ * Resolve a planilha do tenant (usuário) com proteção contra IDOR e duplicatas:
+ * - Leitura (doGet / calendar_feed) e operações normais (doPost != register_user) aceitam APENAS o token opaco usuarioId
+ *   (allowEmailLookup = false), impedindo que terceiros leiam ou alterem dados sabendo apenas o e-mail de outro profissional.
+ * - Somente POST register_user (sob ScriptLock) permite lookup por e-mail (allowEmailLookup = true) e criação (allowCreate = true).
+ * - Quando uma conta existente já possui PIN (PinHash), o login por e-mail em outro dispositivo exige o PIN correto.
+ * - NUNCA faz fallback para masterSs quando um usuarioId/email foi informado.
+ */
+function resolveSpreadsheet_(usuarioId, meta, options) {
   _activeResolvedUserId_ = '';
+  _activeResolvedHasPin_ = false;
+  var allowCreate = !!(options && options.allowCreate);
+  var allowEmailLookup = !!(options && options.allowEmailLookup);
   var masterSs = null;
   try { masterSs = SpreadsheetApp.getActiveSpreadsheet(); } catch(e){}
   if (!masterSs) return null;
 
-  var email = String((meta && (meta.email || meta.calendarId)) || '').trim();
+  var email = String((meta && (meta.email || meta.calendarId)) || '').trim().toLowerCase();
   var nome = String((meta && (meta.nome || meta.providerName)) || '').trim();
   var doc = String((meta && (meta.documento || meta.providerDoc)) || '').trim();
-  var normalizedId = String(usuarioId || '').trim().toLowerCase();
+  var rawPin = normalizeAccessPin_(meta && meta.pin);
+  var rawUid = String(usuarioId || '').trim();
+  var normalizedId = rawUid.toLowerCase();
 
-  // Se usuarioId contiver @, ele é um e-mail!
-  if (normalizedId.indexOf('@') > -1 && !email) {
-    email = normalizedId;
-  }
-  if (!normalizedId && email) {
-    normalizedId = email.toLowerCase();
-  }
-
-  if (!usuarioId && !email) {
-    return masterSs;
-  }
-
-  try {
-    var uSheet = masterSs.getSheetByName(SHEET_USUARIOS);
-    if (!uSheet) {
-      uSheet = masterSs.insertSheet(SHEET_USUARIOS);
-      uSheet.appendRow(USUARIOS_HEADERS);
-      uSheet.setFrozenRows(1);
-    } else {
-      ensureHeaders_(uSheet, USUARIOS_HEADERS);
+  // Em requisições sem allowEmailLookup, recusa tentativa de usar e-mail no lugar de usuarioId (anti-IDOR)
+  if (!allowEmailLookup) {
+    if (!normalizedId && email) {
+      return null;
     }
+    if (!normalizedId && !email) {
+      return masterSs;
+    }
+  } else {
+    if (normalizedId.indexOf('@') > -1 && !email) {
+      email = normalizedId;
+    }
+    if (!normalizedId && email) {
+      normalizedId = email;
+    }
+    if (!normalizedId && !email) {
+      return masterSs;
+    }
+  }
 
-    var data = uSheet.getDataRange().getValues();
-    var foundRowIdx = -1;
-    var foundSheetId = '';
+  var uSheet = masterSs.getSheetByName(SHEET_USUARIOS);
+  if (!uSheet) {
+    if (!allowCreate) return null;
+    uSheet = masterSs.insertSheet(SHEET_USUARIOS);
+    uSheet.appendRow(USUARIOS_HEADERS);
+    uSheet.setFrozenRows(1);
+  } else {
+    ensureHeaders_(uSheet, USUARIOS_HEADERS);
+  }
 
+  var data = uSheet.getDataRange().getValues();
+  var foundRowIdx = -1;
+  var foundSheetId = '';
+  var foundRowUid = '';
+  var foundPinHash = '';
+  var matchedByExactUid = false;
+
+  // Passo 1: sempre tenta match exato pelo token opaco usuarioId
+  if (normalizedId) {
     for (var i = 1; i < data.length; i++) {
-      var rowUid = String(data[i][0]).trim().toLowerCase();
-      var rowEmail = String(data[i][1]).trim().toLowerCase();
-      // Permite resolução segura por usuarioId ou pelo email cadastrado
-      // Isso garante sincronização instantânea e perfeita entre Celular e Computador
-      var targetEmail = email ? email.toLowerCase() : '';
-      var matchUid = normalizedId && (rowUid === normalizedId || rowEmail === normalizedId);
-      var matchEmail = targetEmail && (rowEmail === targetEmail || rowUid === targetEmail);
-      if (matchUid || matchEmail) {
+      var rowUid = String(data[i][0] || '').trim().toLowerCase();
+      if (rowUid && rowUid === normalizedId) {
         foundRowIdx = i + 1;
-        foundSheetId = String(data[i][4]).trim();
-        _activeResolvedUserId_ = String(data[i][0]).trim();
+        foundSheetId = String(data[i][4] || '').trim();
+        foundRowUid = String(data[i][0] || '').trim();
+        foundPinHash = String(data[i][8] || '').trim();
+        matchedByExactUid = true;
         break;
       }
     }
+  }
 
-    if (foundRowIdx > 0 && foundSheetId) {
-      try {
-        uSheet.getRange(foundRowIdx, 8).setValue(new Date());
-      } catch(e){}
+  // Passo 2: lookup por e-mail permitido SOMENTE no fluxo explícito de onboarding/login (register_user)
+  if (foundRowIdx === -1 && allowEmailLookup && email) {
+    for (var j = 1; j < data.length; j++) {
+      var rowEmail = String(data[j][1] || '').trim().toLowerCase();
+      if (rowEmail && rowEmail === email) {
+        foundRowIdx = j + 1;
+        foundSheetId = String(data[j][4] || '').trim();
+        foundRowUid = String(data[j][0] || '').trim();
+        foundPinHash = String(data[j][8] || '').trim();
+        matchedByExactUid = false;
+        break;
+      }
+    }
+  }
 
-      try {
-        return SpreadsheetApp.openById(foundSheetId);
-      } catch(errOpen) {
-        console.warn('Erro ao abrir planilha existente, criando nova:', errOpen);
+  if (foundRowIdx > 0) {
+    // Se encontrou pelo e-mail (novo dispositivo) e a conta tem PIN configurado, exige validação do PIN
+    if (allowEmailLookup && !matchedByExactUid && foundPinHash) {
+      if (!rawPin) {
+        throw new Error('PIN_REQUIRED:Esta conta é protegida por PIN. Informe seu PIN de acesso para sincronizar este dispositivo.');
+      }
+      if (hashAccessPin_(rawPin, foundRowUid) !== foundPinHash) {
+        throw new Error('PIN_INVALID:PIN incorreto. Verifique o PIN da sua conta e tente novamente.');
       }
     }
 
-    var actualId = usuarioId || ('usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7));
-    _activeResolvedUserId_ = actualId;
-    var title = 'FisioFlow — ' + (nome || email || actualId);
-    var newSs = SpreadsheetApp.create(title);
-    var newSheetId = newSs.getId();
-    var newSheetUrl = newSs.getUrl();
+    // Se é uma conta legada ainda sem PIN e o usuário informou um PIN válido no login, ativa a proteção agora
+    if (allowEmailLookup && !foundPinHash && rawPin) {
+      if (!isValidAccessPin_(rawPin)) {
+        throw new Error('PIN_INVALID:O PIN de acesso deve conter entre 4 e 8 dígitos numéricos.');
+      }
+      var upgradedHash = hashAccessPin_(rawPin, foundRowUid);
+      try {
+        uSheet.getRange(foundRowIdx, 9).setValue(upgradedHash);
+        foundPinHash = upgradedHash;
+      } catch(eUpPin){}
+    }
 
-    var prevSS = _currentSS_;
-    _currentSS_ = newSs;
+    _activeResolvedUserId_ = foundRowUid;
+    _activeResolvedHasPin_ = !!foundPinHash;
+  }
+
+  if (foundRowIdx > 0 && foundSheetId) {
+    try {
+      uSheet.getRange(foundRowIdx, 8).setValue(new Date());
+      if (email && !String(data[foundRowIdx - 1][1] || '').trim()) {
+        uSheet.getRange(foundRowIdx, 2).setValue(email);
+      }
+      if (nome && !String(data[foundRowIdx - 1][2] || '').trim()) {
+        uSheet.getRange(foundRowIdx, 3).setValue(nome);
+      }
+      if (doc && !String(data[foundRowIdx - 1][3] || '').trim()) {
+        uSheet.getRange(foundRowIdx, 4).setValue(doc);
+      }
+    } catch(eUpdMeta){}
+
+    var isTrashed = false;
+    try {
+      var existingFile = DriveApp.getFileById(foundSheetId);
+      if (existingFile && existingFile.isTrashed()) {
+        isTrashed = true;
+      }
+    } catch(eFileCheck) {}
+
+    if (!isTrashed) {
+      try {
+        return SpreadsheetApp.openById(foundSheetId);
+      } catch(errOpen) {
+        if (!allowCreate) {
+          throw new Error('Não foi possível abrir sua planilha no momento. Tente novamente em instantes.');
+        }
+        var msg = String((errOpen && errOpen.message) || errOpen || '').toLowerCase();
+        var definitelyDeleted = msg.indexOf('not found') > -1 || msg.indexOf('não encontrad') > -1 || msg.indexOf('deleted') > -1;
+        if (!definitelyDeleted) {
+          throw new Error('Falha temporária ao abrir sua planilha existente. Tente novamente em instantes.');
+        }
+      }
+    }
+  }
+
+  // Somente o fluxo explícito de cadastro (POST register_user sob ScriptLock) pode provisionar uma nova planilha
+  if (!allowCreate) {
+    return null;
+  }
+
+  var actualId = _activeResolvedUserId_ || (rawUid && rawUid.indexOf('@') === -1 ? rawUid : ('usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7)));
+  var newPinHash = foundPinHash || '';
+  if (rawPin && !newPinHash) {
+    if (!isValidAccessPin_(rawPin)) {
+      throw new Error('PIN_INVALID:O PIN de acesso deve conter entre 4 e 8 dígitos numéricos.');
+    }
+    newPinHash = hashAccessPin_(rawPin, actualId);
+  }
+
+  _activeResolvedUserId_ = actualId;
+  _activeResolvedHasPin_ = !!newPinHash;
+  var title = 'FisioFlow — ' + (nome || email || actualId);
+  var newSs = SpreadsheetApp.create(title);
+  var newSheetId = newSs.getId();
+  var newSheetUrl = newSs.getUrl();
+  var now = new Date();
+
+  // PASSO CRÍTICO: grava o vínculo em "_Usuarios" IMEDIATAMENTE após criar a planilha (antes de abas/compartilhamento)
+  if (foundRowIdx > 0) {
+    uSheet.getRange(foundRowIdx, 1, 1, 9).setValues([[
+      actualId,
+      email || String(data[foundRowIdx - 1][1] || ''),
+      nome || String(data[foundRowIdx - 1][2] || ''),
+      doc || String(data[foundRowIdx - 1][3] || ''),
+      newSheetId,
+      newSheetUrl,
+      data[foundRowIdx - 1][6] || now,
+      now,
+      newPinHash
+    ]]);
+  } else {
+    uSheet.appendRow([actualId, email, nome, doc, newSheetId, newSheetUrl, now, now, newPinHash]);
+  }
+  try { SpreadsheetApp.flush(); } catch(eFlush){}
+
+  // Move imediatamente para a pasta dedicada "FisioFlow - Planilhas de Usuários" no Drive
+  moveFileToUsersFolder_(newSheetId);
+
+  // Inicializa as abas ativas da planilha nova (isolado em try/catch para não quebrar o cadastro)
+  var prevSS = _currentSS_;
+  _currentSS_ = newSs;
+  try {
     getPacSheet_();
     getAtendSheet_();
     getEvoSheet_();
     getAgendSheet_();
-    getExeSheet_();
-    getRotSheet_();
     getConfigSheet_();
+    try {
+      var defaultNames = ['Página1', 'Sheet1'];
+      for (var dn = 0; dn < defaultNames.length; dn++) {
+        var defSh = newSs.getSheetByName(defaultNames[dn]);
+        if (defSh && defSh.getLastRow() === 0 && newSs.getSheets().length > 1) {
+          newSs.deleteSheet(defSh);
+        }
+      }
+    } catch(eDelDef){}
+
     if (meta) {
       saveConfigInSheet_({
         NomeProfissional: nome,
@@ -147,24 +487,22 @@ function resolveSpreadsheet_(usuarioId, meta) {
         PrecoGasolina: String(meta.gasPrice || '5.80')
       });
     }
+  } catch(initErr) {
+    console.warn('Aviso ao inicializar abas da nova planilha ' + newSheetId + ':', initErr);
+  } finally {
     _currentSS_ = prevSS;
-
-    if (email && email.indexOf('@') > -1) {
-      try {
-        var file = DriveApp.getFileById(newSheetId);
-        file.addEditor(email);
-      } catch(shareErr) {
-        console.warn('Aviso ao compartilhar planilha com ' + email + ': ' + shareErr.message);
-      }
-    }
-
-    var now = new Date();
-    uSheet.appendRow([actualId, email, nome, doc, newSheetId, newSheetUrl, now, now]);
-    return newSs;
-  } catch(errResolve) {
-    console.warn('Erro ao resolver planilha do usuário, usando master:', errResolve);
-    return masterSs;
   }
+
+  if (email && email.indexOf('@') > -1) {
+    try {
+      var file = DriveApp.getFileById(newSheetId);
+      file.addEditor(email);
+    } catch(shareErr) {
+      console.warn('Aviso ao compartilhar planilha com ' + email + ': ' + shareErr.message);
+    }
+  }
+
+  return newSs;
 }
 
 function getSheet_(name, headers) {
@@ -190,7 +528,7 @@ function getConfigSheet_() { return getSheet_(SHEET_CONFIG, CONFIG_HEADERS); }
 /** Remove automaticamente da planilha abas desnecessárias (ex.: Exercícios e Rotinas) */
 function cleanupUnusedSheets_() {
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = getActiveOrTargetSpreadsheet_();
     if (!ss) return;
     var toDelete = ['Exercicios', 'exercicios', 'Rotinas', 'rotinas'];
     toDelete.forEach(function(sName) {
@@ -323,38 +661,6 @@ function deleteRowsByField_(sheet, colIndex, value) {
   }
 }
 
-/** Apaga todos os itens de rotina de um paciente num rótulo específico (vazio = "principal"). */
-function deleteRoutineByLabel_(pacienteId, rotulo) {
-  var sheet = getRotSheet_();
-  var data = sheet.getDataRange().getValues();
-  var headers = data[0];
-  var cPac = headers.indexOf('PacienteID');
-  var cRot = headers.indexOf('Rotulo');
-  var alvo = String(rotulo || '');
-  for (var i = data.length - 1; i >= 1; i--) {
-    var rot = cRot > -1 ? String(data[i][cRot] || '') : '';
-    if (String(data[i][cPac]) === String(pacienteId) && rot === alvo) {
-      sheet.deleteRow(i + 1);
-    }
-  }
-}
-
-/** Renomeia o rótulo de todos os itens de um paciente que estejam no rótulo antigo. */
-function renameRoutineLabel_(pacienteId, rotuloAntigo, rotuloNovo) {
-  var sheet = getRotSheet_();
-  var data = sheet.getDataRange().getValues();
-  var headers = data[0];
-  var cPac = headers.indexOf('PacienteID');
-  var cRot = headers.indexOf('Rotulo');
-  if (cRot === -1) return;
-  var de = String(rotuloAntigo || '');
-  for (var i = 1; i < data.length; i++) {
-    var rot = String(data[i][cRot] || '');
-    if (String(data[i][cPac]) === String(pacienteId) && rot === de) {
-      sheet.getRange(i + 1, cRot + 1).setValue(rotuloNovo || '');
-    }
-  }
-}
 
 /**
  * Atualiza múltiplos campos de uma linha identificada por id em uma única operação de leitura e gravação no Sheets.
@@ -930,55 +1236,74 @@ function buildIcsFeed_(items, usuarioId) {
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || '';
-  if (action === 'calendar_feed' || action === 'feed_ics' || action === 'ics') {
-    var usuarioIdFeed = (e && e.parameter && (e.parameter.usuarioId || e.parameter.email)) || '';
-    var emailFeed = (e && e.parameter && (e.parameter.email || e.parameter.calendarId)) || '';
-    var metaFeed = (e && e.parameter) || {};
-    if (!metaFeed.email && emailFeed) metaFeed.email = emailFeed;
-    if (!metaFeed.email && usuarioIdFeed.indexOf('@') > -1) metaFeed.email = usuarioIdFeed;
-    var feedSs = resolveSpreadsheet_(usuarioIdFeed, metaFeed);
-    _currentSS_ = feedSs;
-    var rawAgendFeed = sheetToObjects_(getAgendSheet_());
-    var activeAgendFeed = rawAgendFeed.filter(function(a){
-      return a && a.ID && a.Data && a.Status !== 'Cancelado';
+  try {
+    if (action === 'calendar_feed' || action === 'feed_ics' || action === 'ics') {
+      // Anti-IDOR: feed iCal aceita apenas o token opaco usuarioId (nunca consulta por e-mail)
+      var usuarioIdFeed = (e && e.parameter && e.parameter.usuarioId) || '';
+      var feedSs = resolveSpreadsheet_(usuarioIdFeed, {}, { allowCreate: false, allowEmailLookup: false });
+      if (!feedSs) {
+        var emptyIcs = buildIcsFeed_([], usuarioIdFeed);
+        return ContentService.createTextOutput(emptyIcs)
+          .setMimeType(ContentService.MimeType.ICAL);
+      }
+      _currentSS_ = feedSs;
+      var rawAgendFeed = sheetToObjects_(getAgendSheet_());
+      var activeAgendFeed = rawAgendFeed.filter(function(a){
+        return a && a.ID && a.Data && a.Status !== 'Cancelado';
+      });
+      var icsFeed = buildIcsFeed_(activeAgendFeed, usuarioIdFeed);
+      return ContentService.createTextOutput(icsFeed)
+        .setMimeType(ContentService.MimeType.ICAL);
+    }
+
+    var usuarioId = (e && e.parameter && e.parameter.usuarioId) || '';
+    var params = (e && e.parameter) || {};
+    // Anti-IDOR: requisições GET aceitam exclusivamente o token opaco usuarioId e nunca criam planilhas
+    var targetSs = resolveSpreadsheet_(usuarioId, { email: params.email || '' }, { allowCreate: false, allowEmailLookup: false });
+    if (!targetSs) {
+      return ContentService.createTextOutput(JSON.stringify({
+        success: false,
+        needsRegistration: true,
+        error: 'Acesso não localizado para este identificador. Faça login com seu e-mail e PIN para vincular sua planilha.'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    _currentSS_ = targetSs;
+
+    cleanupUnusedSheets_();
+
+    var rawPac = sheetToObjects_(getPacSheet_());
+    var cleanPac = rawPac.filter(function(p){
+      return !isInvalidPatientName_(p.Nome) && !isInvalidOptionalName_(p.NomeFantasia);
     });
-    var icsFeed = buildIcsFeed_(activeAgendFeed, usuarioIdFeed);
+
+    var rawAgend = sheetToObjects_(getAgendSheet_());
+    var cleanAgend = rawAgend.filter(function(a){
+      return a && a.ID && a.Data;
+    });
+
+    var result = {
+      success: true,
+      usuarioId: _activeResolvedUserId_ || usuarioId,
+      hasPin: _activeResolvedHasPin_,
+      spreadsheetUrl: targetSs ? targetSs.getUrl() : '',
+      configuracao: getConfigObject_(),
+      atendimentos: sheetToObjects_(getAtendSheet_()),
+      pacientes: cleanPac,
+      evolucoes: sheetToObjects_(getEvoSheet_()),
+      exercicios: [],
+      rotinas: [],
+      agendamentos: cleanAgend
+    };
+    return ContentService.createTextOutput(JSON.stringify(result))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (errGet) {
+    return ContentService.createTextOutput(JSON.stringify({
+      success: false,
+      error: 'Erro ao consultar planilha: ' + (errGet.message || String(errGet))
+    })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
     _currentSS_ = null;
-    return ContentService.createTextOutput(icsFeed)
-      .setMimeType(ContentService.MimeType.ICAL);
   }
-
-  var usuarioId = (e && e.parameter && e.parameter.usuarioId) || '';
-  var targetSs = resolveSpreadsheet_(usuarioId, (e && e.parameter) || {});
-  _currentSS_ = targetSs;
-
-  cleanupUnusedSheets_();
-
-  var rawPac = sheetToObjects_(getPacSheet_());
-  var cleanPac = rawPac.filter(function(p){
-    return !isInvalidPatientName_(p.Nome) && !isInvalidOptionalName_(p.NomeFantasia);
-  });
-
-  var rawAgend = sheetToObjects_(getAgendSheet_());
-  var cleanAgend = rawAgend.filter(function(a){
-    return a && a.ID && a.Data;
-  });
-
-  var result = {
-    success: true,
-    usuarioId: _activeResolvedUserId_ || usuarioId,
-    spreadsheetUrl: targetSs ? targetSs.getUrl() : '',
-    configuracao: getConfigObject_(),
-    atendimentos: sheetToObjects_(getAtendSheet_()),
-    pacientes: cleanPac,
-    evolucoes: sheetToObjects_(getEvoSheet_()),
-    exercicios: [],
-    rotinas: [],
-    agendamentos: cleanAgend
-  };
-  _currentSS_ = null;
-  return ContentService.createTextOutput(JSON.stringify(result))
-    .setMimeType(ContentService.MimeType.JSON);
 }
 
 function doPost(e) {
@@ -1075,27 +1400,93 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    var usuarioId = body.usuarioId || body.email || '';
-    var targetSs = resolveSpreadsheet_(usuarioId, body);
+    var isRegisterAction = (body.action === 'register_user');
+    var usuarioId = isRegisterAction ? (body.usuarioId || body.email || '') : (body.usuarioId || '');
+    var targetSs = resolveSpreadsheet_(usuarioId, body, {
+      allowCreate: isRegisterAction,
+      allowEmailLookup: isRegisterAction
+    });
+    if (!targetSs) {
+      result.success = false;
+      result.needsRegistration = true;
+      result.error = 'Conta ainda não registrada ou identificador inválido. Faça login com e-mail e PIN para vincular sua planilha.';
+      return ContentService.createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
     _currentSS_ = targetSs;
-    if (_currentSS_) {
-      result.spreadsheetUrl = _currentSS_.getUrl();
+    result.spreadsheetUrl = _currentSS_.getUrl();
+
+    /* ---------- Atualização / Definição do PIN de Acesso ---------- */
+    if (body.action === 'update_pin') {
+      var newPin = normalizeAccessPin_(body.newPin || body.pin);
+      var currentPin = normalizeAccessPin_(body.currentPin);
+      if (!isValidAccessPin_(newPin)) {
+        result.success = false;
+        result.error = 'O PIN de acesso deve conter entre 4 e 8 dígitos numéricos.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      var masterForPin = SpreadsheetApp.getActiveSpreadsheet();
+      var uSheetPin = masterForPin && masterForPin.getSheetByName(SHEET_USUARIOS);
+      if (!uSheetPin) {
+        result.success = false;
+        result.error = 'Tabela de usuários não localizada.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      ensureHeaders_(uSheetPin, USUARIOS_HEADERS);
+      var pinRows = uSheetPin.getDataRange().getValues();
+      var pinUpdated = false;
+      var targetUidLow = String(_activeResolvedUserId_ || usuarioId || '').trim().toLowerCase();
+      for (var pi = 1; pi < pinRows.length; pi++) {
+        if (String(pinRows[pi][0] || '').trim().toLowerCase() === targetUidLow) {
+          var savedHash = String(pinRows[pi][8] || '').trim();
+          var canonicalUid = String(pinRows[pi][0] || '').trim();
+          if (savedHash && (!currentPin || hashAccessPin_(currentPin, canonicalUid) !== savedHash)) {
+            result.success = false;
+            result.requiresPin = true;
+            result.error = 'PIN atual incorreto. Informe o PIN atual para alterá-lo.';
+            return ContentService.createTextOutput(JSON.stringify(result))
+              .setMimeType(ContentService.MimeType.JSON);
+          }
+          uSheetPin.getRange(pi + 1, 9).setValue(hashAccessPin_(newPin, canonicalUid));
+          try { SpreadsheetApp.flush(); } catch(ePinFlush){}
+          pinUpdated = true;
+          break;
+        }
+      }
+      if (!pinUpdated) {
+        result.success = false;
+        result.error = 'Usuário não encontrado para atualizar o PIN.';
+        return ContentService.createTextOutput(JSON.stringify(result))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+      result.hasPin = true;
+      result.message = 'PIN de acesso salvo com sucesso!';
+      return ContentService.createTextOutput(JSON.stringify(result))
+        .setMimeType(ContentService.MimeType.JSON);
     }
 
     /* ---------- Registro Automático de Novo Usuário (Multi-Tenant) ---------- */
     if (body.action === 'register_user') {
       result.usuarioId = _activeResolvedUserId_ || usuarioId;
-      result.spreadsheetId = _currentSS_ ? _currentSS_.getId() : '';
-      result.spreadsheetUrl = _currentSS_ ? _currentSS_.getUrl() : '';
-      saveConfigInSheet_({
-        NomeProfissional: body.nome || '',
-        Documento: body.documento || '',
-        EmailGoogle: body.email || '',
-        Telefone: body.contato || body.telefone || '',
-        EnderecoBase: body.enderecoBase || body.homeAddress || '',
-        ConsumoKmL: String(body.carKmPerLiter || '12'),
-        PrecoGasolina: String(body.gasPrice || '5.80')
-      });
+      result.hasPin = _activeResolvedHasPin_;
+      result.spreadsheetId = _currentSS_.getId();
+      result.spreadsheetUrl = _currentSS_.getUrl();
+      result.usersFolderName = DRIVE_USERS_FOLDER_NAME;
+      // Preserva configurações já salvas na planilha caso o usuário esteja logando em um novo dispositivo
+      var existingCfg = getConfigObject_();
+      var mergedCfg = {};
+      if (body.nome || !existingCfg.NomeProfissional) mergedCfg.NomeProfissional = body.nome || existingCfg.NomeProfissional || '';
+      if (body.documento || !existingCfg.Documento) mergedCfg.Documento = body.documento || existingCfg.Documento || '';
+      if (body.email || !existingCfg.EmailGoogle) mergedCfg.EmailGoogle = String(body.email || existingCfg.EmailGoogle || '').trim().toLowerCase();
+      var incomingPhone = body.contato || body.telefone || '';
+      if (incomingPhone || !existingCfg.Telefone) mergedCfg.Telefone = incomingPhone || existingCfg.Telefone || '';
+      var incomingAddr = body.enderecoBase || body.homeAddress || '';
+      if (incomingAddr || !existingCfg.EnderecoBase) mergedCfg.EnderecoBase = incomingAddr || existingCfg.EnderecoBase || '';
+      if (body.carKmPerLiter || !existingCfg.ConsumoKmL) mergedCfg.ConsumoKmL = String(body.carKmPerLiter || existingCfg.ConsumoKmL || '12');
+      if (body.gasPrice || !existingCfg.PrecoGasolina) mergedCfg.PrecoGasolina = String(body.gasPrice || existingCfg.PrecoGasolina || '5.80');
+      saveConfigInSheet_(mergedCfg);
       result.config = getConfigObject_();
       return ContentService.createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
@@ -1580,7 +1971,13 @@ function doPost(e) {
 
   } catch (err) {
     result.success = false;
-    result.error = 'Exceção interna no script: ' + (err.message || String(err));
+    var errMsg = (err && err.message) ? String(err.message) : String(err);
+    if (errMsg.indexOf('PIN_REQUIRED:') === 0 || errMsg.indexOf('PIN_INVALID:') === 0) {
+      result.requiresPin = true;
+      result.error = errMsg.replace(/^PIN_(?:REQUIRED|INVALID):/, '');
+    } else {
+      result.error = 'Exceção interna no script: ' + errMsg;
+    }
   } finally {
     _currentSS_ = null;
     if (lockAcquired) {

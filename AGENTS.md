@@ -26,21 +26,21 @@ python -m http.server 8000   # e abrir http://localhost:8000
 ## Testes
 
 ```powershell
-node --test test/**/*.test.js   # 101 testes (helpers + pós-ações)
+node --test test/*.test.js   # suíte completa (helpers, pós-ações, provisionamento e segurança)
 ```
 
 ## Deploy
 
 - GitHub Pages a partir da `main`: <https://matheusdochapeu-hub.github.io/fisioflow/>
-- CI em `.github/workflows/ci.yml`: roda a suíte (101 testes) em todo push/PR.
+- CI em `.github/workflows/ci.yml`: roda a suíte de testes em todo push/PR.
 
 ## Arquivos-chave
 
 | Arquivo | Papel |
 |---|---|
-| `index.html` | SPA completa (5 abas) |
-| `atendimentos.html` | Tela legada de atendimentos ainda referenciada |
-| `Code.gs` | Backend Apps Script multi-tenant |
+| `atendimentos.html` | SPA completa do aplicativo (4 abas: Agenda, Pacientes, Evoluções e Financeiro) |
+| `index.html` | Página de entrada/redirecionamento PWA para `atendimentos.html` |
+| `Code.gs` | Backend Apps Script multi-tenant (provisionamento, pasta dedicada no Drive, proteção anti-IDOR + PIN) |
 | `sw.js` | Service Worker (`fisioflow-vN`) |
 | `MEMORY.md` | Histórico e decisões do projeto |
 | `plans/` | Planos de implementação e auditoria |
@@ -49,12 +49,12 @@ node --test test/**/*.test.js   # 101 testes (helpers + pós-ações)
 
 1. **Nunca commitar o ID/URL de implantação do Apps Script com acesso aberto.**
    Existe plano para blindar isso em `plans/005-protect-script-url-and-credentials.md`.
-2. **Regra do check-in:** ao confirmar um atendimento, o paciente sai imediatamente da
-   lista do dia (continua nas outras abas). Não "conserte" esse comportamento.
-3. **Sinais vitais (SpO2) e observações nunca podem ser sobrescritos** por uma resposta da
+2. **Isolamento multi-tenant, anti-IDOR e PIN:** leituras (`doGet` / `calendar_feed`) e escritas normais aceitam apenas o token opaco `usuarioId` (nunca consulta por e-mail); somente `POST register_user` (sob `ScriptLock`) faz lookup por e-mail e provisiona novas planilhas (sempre dentro da pasta `FisioFlow - Planilhas de Usuários` no Drive), exigindo validação do PIN (hash SHA-256 em `_Usuarios.PinHash`) em novos aparelhos.
+3. **Regra do check-in:** ao confirmar um atendimento, o agendamento é marcado como realizado e lançado no financeiro sem duplicidade.
+4. **Sinais vitais (SpO2) e observações nunca podem ser sobrescritos** por uma resposta da
    planilha com campos vazios — há cache persistente dedicado para isso.
-4. Ao subir assets, **incrementar a versão do `CACHE_NAME`** no `sw.js`.
-5. Dados de pacientes são dados sensíveis de saúde: não use dados reais em testes,
+5. Ao subir assets, **incrementar a versão do `CACHE_VERSION`** no `sw.js`.
+6. Dados de pacientes são dados sensíveis de saúde: não use dados reais em testes,
    fixtures ou screenshots.
 
 ## Vizinhança (ecossistema)
