@@ -1401,15 +1401,18 @@ function doPost(e) {
     }
 
     var isRegisterAction = (body.action === 'register_user');
+    var onlyExisting = !!(isRegisterAction && body.onlyExisting);
     var usuarioId = isRegisterAction ? (body.usuarioId || body.email || '') : (body.usuarioId || '');
     var targetSs = resolveSpreadsheet_(usuarioId, body, {
-      allowCreate: isRegisterAction,
+      allowCreate: isRegisterAction && !onlyExisting,
       allowEmailLookup: isRegisterAction
     });
     if (!targetSs) {
       result.success = false;
       result.needsRegistration = true;
-      result.error = 'Conta ainda não registrada ou identificador inválido. Faça login com e-mail e PIN para vincular sua planilha.';
+      result.error = onlyExisting
+        ? 'Nenhuma conta encontrada para este e-mail. Confira a digitação ou toque em "Primeiro Acesso" para criar sua conta.'
+        : 'Conta ainda não registrada ou identificador inválido. Faça login com e-mail e PIN para vincular sua planilha.';
       return ContentService.createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
     }

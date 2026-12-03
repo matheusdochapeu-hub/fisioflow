@@ -574,3 +574,30 @@ test('Code.gs create_schedules_batch grava 12 sessões semanais com sucesso mesm
   const agSheet = userSs.getSheetByName('Agendamentos');
   assert.equal(agSheet.getLastRow(), 13, 'Cabeçalho + 12 linhas gravadas em Agendamentos');
 });
+
+test('Onboarding simplificado: onlyExisting impede criar planilha acidental em erro de digitação e UI tem abas Sou novo / Já tenho conta', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox } = env;
+
+  // Tentativa de login em conta inexistente com onlyExisting: true -> erro claro, 0 planilhas criadas
+  const loginMiss = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        onlyExisting: true,
+        usuarioId: 'usr_temp',
+        email: 'email.errado@gmail.com',
+        pin: '1234'
+      })
+    }
+  }).getContent());
+  assert.equal(loginMiss.success, false);
+  assert.equal(env.getCreateCount(), 0, 'Modo Já tenho conta nunca deve criar planilha para e-mail inexistente');
+
+  // Verifica elementos da nova tela de cadastro inicial simplificada
+  assert.ok(htmlSource.includes('id="setupHowItWorks"'), 'Deve exibir guia visual em 3 passos');
+  assert.ok(htmlSource.includes('id="setupModeRegisterBtn"'), 'Deve ter aba Sou novo aqui');
+  assert.ok(htmlSource.includes('id="setupModeLoginBtn"'), 'Deve ter aba Já tenho conta');
+  assert.ok(htmlSource.includes('function setSetupAuthMode('), 'Deve alternar entre cadastro e login');
+  assert.ok(htmlSource.includes('function toggleSetupPinVisibility()'), 'Deve permitir visualizar/ocultar o PIN');
+});

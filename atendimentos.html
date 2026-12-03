@@ -1164,6 +1164,130 @@
     box-sizing: border-box;
   }
 
+  /* Onboarding / Tela de Cadastro Inicial Simplificada */
+  .setup-steps-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .setup-step-pill {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 9px 6px;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(47, 36, 29, 0.04);
+  }
+  .setup-step-pill .step-ico {
+    font-size: 17px;
+    line-height: 1.2;
+    margin-bottom: 2px;
+  }
+  .setup-step-pill .step-t {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--primary-deep);
+    line-height: 1.2;
+  }
+  .setup-step-pill .step-s {
+    font-size: 10px;
+    color: var(--ink-soft);
+    line-height: 1.25;
+    margin-top: 2px;
+  }
+  .setup-mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: var(--bg);
+    padding: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    margin-bottom: 14px;
+  }
+  .setup-mode-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 8px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .setup-mode-btn.active {
+    background: #ffffff;
+    color: var(--primary-deep);
+    box-shadow: 0 2px 8px rgba(181, 84, 46, 0.14);
+  }
+  .setup-field-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 12.5px;
+    color: var(--ink);
+    margin-bottom: 5px;
+  }
+  .setup-field-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    font-size: 11px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .setup-field-hint {
+    font-size: 11px;
+    color: var(--ink-soft);
+    margin-top: 4px;
+    line-height: 1.38;
+  }
+  .setup-pin-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .setup-pin-wrap input {
+    padding-right: 44px;
+    letter-spacing: 2px;
+    font-weight: 600;
+  }
+  .setup-pin-eye {
+    position: absolute;
+    right: 8px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 4px 6px;
+    color: var(--ink-soft);
+    border-radius: 6px;
+  }
+  .setup-pin-eye:hover {
+    background: var(--bg);
+  }
+  .setup-lgpd-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    border: 1px solid #bae6fd;
+    background: #f0f9ff;
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-top: 4px;
+  }
+
 </style>
 </head>
 <body>
@@ -1173,56 +1297,79 @@
   <div id="setupScreen" class="hidden setup-box">
     <div style="display:flex;align-items:center;justify-content:flex-start;margin-bottom:10px;">
       <button id="setupTopBackBtn" class="btn ghost small hidden" onclick="cancelSetup()" style="display:inline-flex;align-items:center;gap:6px;">
-        &#8592; Voltar para a tela inicial
+        &#8592; Voltar para o app
       </button>
     </div>
-    <div class="stamp" style="margin:0 auto 18px;width:60px;height:60px;font-size:24px;border-radius:19px;">FF</div>
-    <h1 id="setupTitle" style="text-align:center;font-size:23px;color:var(--primary-deep);margin-bottom:8px;">Bem-vindo ao FisioFlow!</h1>
-    <p id="setupIntro" style="text-align:center;color:var(--ink-soft);font-size:13.5px;margin:0 0 16px;">Preencha seus dados para começar. Eles aparecem nos recibos, comprovantes e prontuários.</p>
 
-    <!-- Onboarding Inteligente Multi-Fisioterapeuta 100% Automático -->
+    <div class="stamp" style="margin:0 auto 14px;width:58px;height:58px;font-size:23px;border-radius:18px;">FF</div>
+    <h1 id="setupTitle" style="text-align:center;font-size:23px;color:var(--primary-deep);margin-bottom:6px;">Bem-vindo ao FisioFlow!</h1>
+    <p id="setupIntro" style="text-align:center;color:var(--ink-soft);font-size:13.5px;line-height:1.45;margin:0 0 14px;">
+      Organize sua agenda, prontuários e financeiro em menos de 1 minuto — 100% gratuito.
+    </p>
+
+    <!-- Como funciona em 3 passos (visível apenas no primeiro acesso) -->
+    <div id="setupHowItWorks" class="setup-steps-strip">
+      <div class="setup-step-pill">
+        <div class="step-ico">1️⃣</div>
+        <div class="step-t">Seus dados</div>
+        <div class="step-s">Nome, Gmail e PIN</div>
+      </div>
+      <div class="setup-step-pill">
+        <div class="step-ico">2️⃣</div>
+        <div class="step-t">Sua planilha</div>
+        <div class="step-s">Criada no seu Drive</div>
+      </div>
+      <div class="setup-step-pill">
+        <div class="step-ico">3️⃣</div>
+        <div class="step-t">Sua agenda</div>
+        <div class="step-s">Sincroniza no celular</div>
+      </div>
+    </div>
+
+    <!-- Card Principal de Cadastro / Login / Configurações -->
     <div id="googleOnboardCard" class="card" style="border: 1.5px solid var(--primary); background: #ffffff; margin-bottom: 16px; box-shadow: 0 4px 18px rgba(181, 84, 46, 0.08);">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-        <div style="width:36px;height:36px;background:var(--primary-soft);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;">🌿</div>
-        <div>
-          <div style="font-weight:700;font-size:15px;color:var(--primary-deep);">Ativação Automática do Fisioterapeuta</div>
-          <div style="font-size:11.5px;color:var(--ink-soft);">Criamos seu banco de dados no Google Drive sem configuração técnica</div>
-        </div>
+      <!-- Alternador Primeiro Acesso vs Já Tenho Conta (oculto ao abrir Configurações) -->
+      <div id="setupAuthModeTabs" class="setup-mode-switch" role="tablist">
+        <button type="button" id="setupModeRegisterBtn" class="setup-mode-btn active" onclick="setSetupAuthMode('register')">✨ Sou novo aqui</button>
+        <button type="button" id="setupModeLoginBtn" class="setup-mode-btn" onclick="setSetupAuthMode('login')">🔑 Já tenho conta</button>
       </div>
 
-      <p style="font-size:12.5px;color:var(--ink);line-height:1.5;margin:0 0 12px;">
-        Informe seus dados profissionais abaixo. O sistema cria automaticamente sua planilha de banco de dados, compartilha com seu Google Drive e sincroniza sua Google Agenda!
+      <p id="setupModeSubtitle" style="font-size:12.5px;color:var(--ink-soft);line-height:1.45;margin:0 0 14px;">
+        Preencha apenas <strong>3 campos</strong> abaixo. Sua planilha privada é criada automaticamente no Google Drive, sem configuração técnica.
       </p>
 
-      <div style="display:flex;flex-direction:column;gap:10px;">
-        <div>
-          <label style="font-weight:600;font-size:12px;color:var(--ink);display:block;margin-bottom:4px;">Nome da Profissional</label>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div id="setupNameFieldGroup">
+          <label class="setup-field-label" for="providerNameInput">
+            <span class="setup-field-num" id="setupNumName">1</span>
+            <span>Seu Nome Profissional *</span>
+          </label>
           <input id="providerNameInput" autocomplete="name" placeholder="Ex: Dra. Camila Santos">
+          <div class="setup-field-hint">Aparece no topo do app, nos recibos e nos prontuários dos pacientes.</div>
         </div>
 
         <div>
-          <label style="font-weight:600;font-size:12px;color:var(--ink);display:block;margin-bottom:4px;">Aba inicial padrão ao abrir o app</label>
-          <select id="defaultTabSelect" style="width:100%;padding:10px;border-radius:var(--radius-xs);border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:14px;font-family:inherit;">
-            <option value="pacientes">Pacientes</option>
-            <option value="agenda">Agenda (Padrão)</option>
-            <option value="evolucoes">Evoluções</option>
-            <option value="financeiro">Financeiro</option>
-          </select>
-        </div>
-
-        <div>
-          <label style="font-weight:600;font-size:12px;color:var(--ink);display:block;margin-bottom:4px;">Seu E-mail do Google (Gmail)</label>
+          <label class="setup-field-label" for="calendarIdInput">
+            <span class="setup-field-num" id="setupNumEmail">2</span>
+            <span>Seu E-mail do Google (Gmail) *</span>
+          </label>
           <input id="calendarIdInput" type="email" autocomplete="email" placeholder="Ex: seuemail@gmail.com">
-          <div style="font-size:11px;color:var(--ink-soft);margin-top:3px;line-height:1.35;">
-            Uma cópia da sua planilha no Google Drive será criada e compartilhada diretamente com este e-mail para seu acesso livre e backup.
+          <div class="setup-field-hint" id="setupEmailHint">
+            Usado para compartilhar sua planilha privada no Google Drive e vincular sua agenda.
           </div>
         </div>
 
         <div id="setupPinFieldGroup">
-          <label style="font-weight:600;font-size:12px;color:var(--ink);display:block;margin-bottom:4px;">🔐 PIN de Acesso (4 a 8 dígitos)</label>
-          <input id="setupPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="Crie ou informe seu PIN (ex: 1234)">
-          <div style="font-size:11px;color:var(--ink-soft);margin-top:3px;line-height:1.35;">
-            Protege sua conta contra acesso por terceiros que saibam seu e-mail. Use o mesmo e-mail e PIN ao entrar em outro aparelho.
+          <label class="setup-field-label" for="setupPinInput">
+            <span class="setup-field-num" id="setupNumPin">3</span>
+            <span id="setupPinLabelText">Crie um PIN de Acesso (4 a 8 números) *</span>
+          </label>
+          <div class="setup-pin-wrap">
+            <input id="setupPinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="Ex: 1234" oninput="onSetupPinInput()">
+            <button type="button" class="setup-pin-eye" id="setupPinToggleBtn" onclick="toggleSetupPinVisibility()" title="Mostrar ou ocultar PIN" aria-label="Mostrar ou ocultar PIN">👁️</button>
+          </div>
+          <div class="setup-field-hint" id="setupPinFeedback">
+            Guarde este número: você vai usá-lo com seu Gmail se abrir o app em outro celular ou computador.
           </div>
         </div>
 
@@ -1233,24 +1380,24 @@
           </div>
         </div>
 
-        <!-- Passo da Agenda Fisioflow -->
-        <div style="border:1.5px solid #16a34a;background:#f0fdf4;border-radius:10px;padding:10px 12px;margin-top:2px;">
-          <div style="font-weight:700;font-size:12.5px;color:#166534;margin-bottom:3px;display:flex;align-items:center;gap:6px;">
+        <!-- Passo da Agenda Fisioflow (visível no cadastro inicial) -->
+        <div id="setupAgendaNotice" style="border:1px solid #86efac;background:#f0fdf4;border-radius:10px;padding:10px 12px;">
+          <div style="font-weight:700;font-size:12px;color:#166534;margin-bottom:3px;display:flex;align-items:center;gap:6px;">
             <span>📅</span> <span>Passo Obrigatório: Google Agenda (Fisioflow)</span>
           </div>
           <div style="font-size:11.5px;color:#15803d;line-height:1.4;">
-            Ao clicar em Começar, sua planilha será criada e o app abrirá a aprovação da agenda <strong>Fisioflow</strong> no seu Google Agenda para sincronizar seus atendimentos no celular.
+            Logo após criar sua conta, o app abrirá o botão para adicionar a agenda <strong>Fisioflow</strong> no seu Google Agenda.
           </div>
-          <div style="font-size:11px;color:#166534;margin-top:5px;line-height:1.35;">
-            📱 <em>Dica: No app Google Agenda do celular, lembre-se de ativar a chave &quot;Sincronização&quot; em Configurações &gt; Sua Conta &gt; Mostrar mais &gt; Fisioflow.</em>
+          <div style="font-size:10.5px;color:#166534;margin-top:4px;line-height:1.35;">
+            📱 <em>No Android: em Google Agenda &gt; Configurações &gt; Sua Conta &gt; Mostrar mais &gt; Fisioflow, ative &quot;Sincronização&quot;.</em>
           </div>
         </div>
 
-        <!-- Opções complementares recolhidas para não cansar novos usuários -->
-        <details style="border:1px dashed var(--line-strong);border-radius:12px;padding:10px 14px;background:var(--bg);margin-top:2px;">
-          <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--primary);list-style:none;display:flex;align-items:center;justify-content:space-between;">
-            <span>➕ Personalizar CREFITO, WhatsApp, Endereço Base e Carro (Opcional)</span>
-            <span style="font-size:11px;opacity:0.75;">Toque para abrir ▾</span>
+        <!-- Opções complementares recolhidas no primeiro acesso (abertas em Configurações) -->
+        <details id="setupOptionalDetails" style="border:1px dashed var(--line-strong);border-radius:12px;padding:10px 14px;background:var(--bg);">
+          <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--primary);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span>➕ Completar CREFITO, WhatsApp, Endereço e Preferências (Opcional)</span>
+            <span style="font-size:11px;opacity:0.75;white-space:nowrap;">Abrir ▾</span>
           </summary>
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;padding-top:8px;border-top:1px solid var(--line);">
             <div>
@@ -1266,8 +1413,8 @@
             <div>
               <label style="font-weight:600;font-size:12px;color:var(--ink);display:block;margin-bottom:4px;">Seu Endereço Base / Consultório (Ponto de Partida)</label>
               <input id="providerAddressInput" placeholder="Ex: Av. Paulista, 1000 - Bela Vista, São Paulo - SP">
-              <div style="font-size:11px;color:var(--ink-soft);margin-top:3px;line-height:1.35;">
-                Usado pelo Assistente de Rotas para calcular trajetos, tempos e combustível até a casa dos pacientes.
+              <div class="setup-field-hint">
+                Usado pelo Assistente de Rotas para calcular tempo de carro e combustível até cada paciente.
               </div>
             </div>
 
@@ -1281,44 +1428,46 @@
                 <input id="providerGasPriceInput" type="number" step="0.05" placeholder="5.80" value="5.80">
               </div>
             </div>
+
+            <div>
+              <label style="font-weight:600;font-size:12px;color:var(--ink);display:block;margin-bottom:4px;">Aba inicial padrão ao abrir o app</label>
+              <select id="defaultTabSelect" style="width:100%;padding:10px;border-radius:var(--radius-xs);border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font-size:14px;font-family:inherit;">
+                <option value="agenda" selected>Agenda (Padrão)</option>
+                <option value="pacientes">Pacientes</option>
+                <option value="evolucoes">Evoluções</option>
+                <option value="financeiro">Financeiro</option>
+              </select>
+            </div>
           </div>
         </details>
 
-        <!-- Alerta de Privacidade & Garantia LGPD -->
-        <div style="border:1.5px solid #0284c7;background:#f0f9ff;border-radius:12px;padding:12px 14px;margin-top:4px;">
-          <div style="display:flex;align-items:flex-start;gap:10px;">
-            <div style="font-size:20px;line-height:1;flex-shrink:0;">🔒</div>
-            <div style="min-width:0;flex:1;">
-              <div style="font-weight:700;font-size:12.5px;color:#0369a1;margin-bottom:3px;">
-                Privacidade &amp; Proteção de Dados (LGPD - Lei nº 13.709/2018)
-              </div>
-              <p style="font-size:11.5px;color:#075985;line-height:1.45;margin:0 0 6px;">
-                Os dados cadastrais e prontuários pertencem <strong>exclusivamente a você</strong> e ficam salvos na sua própria planilha privada no seu Google Drive.
-              </p>
-              <p style="font-size:11px;color:#0369a1;line-height:1.4;margin:0 0 8px;font-weight:600;">
-                🛡️ Os desenvolvedores NÃO têm acesso, não visualizam, não coletam e nunca acessarão nenhum dado pessoal ou clínico dos seus pacientes.
-              </p>
-              <button type="button" class="btn ghost small" onclick="openLgpdModal()" style="padding:4px 10px;font-size:11px;background:#ffffff;border-color:#38bdf8;color:#0284c7;font-weight:700;border-radius:8px;">
-                Ver Termos de Privacidade &amp; LGPD ↗
-              </button>
-            </div>
-          </div>
-        </div>
+        <div id="setupError" class="error-banner hidden" style="margin-top:2px;"></div>
 
-        <div id="setupError" class="error-banner hidden" style="margin-top:4px;"></div>
-
-        <div style="margin-top:6px;display:flex;flex-direction:column;gap:8px;">
+        <div style="margin-top:2px;display:flex;flex-direction:column;gap:8px;">
           <button type="button" class="btn primary" id="btnSalvarSetup" onclick="conectarPrimeiroAcessoAutomatico()" style="width:100%;padding:13px;font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;">
-            <span>🚀 Começar Agora (Criar Minha Planilha Grátis)</span>
+            <span>🚀 Criar Minha Conta Grátis</span>
           </button>
-          <button type="button" class="btn ghost" onclick="ativarModoDemonstracao()" style="width:100%;padding:10px;font-size:13px;border-color:var(--line-strong);color:var(--ink-soft);font-weight:600;">
+          <button type="button" id="setupDemoBtn" class="btn ghost" onclick="ativarModoDemonstracao()" style="width:100%;padding:10px;font-size:13px;border-color:var(--line-strong);color:var(--ink-soft);font-weight:600;">
             🎯 Testar primeiro no Modo Demonstração (sem cadastro)
           </button>
 
           <button id="setupCancelBtn" class="btn ghost hidden" onclick="cancelSetup()">Cancelar</button>
         </div>
 
-        <details style="margin-top:8px;font-size:11.5px;color:var(--ink-soft);border-top:1px solid var(--line);padding-top:8px;">
+        <!-- Faixa compacta de Privacidade & LGPD -->
+        <div class="setup-lgpd-strip">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+            <span style="font-size:16px;flex-shrink:0;">🔒</span>
+            <div style="font-size:11px;color:#075985;line-height:1.35;">
+              <strong>Privacidade &amp; LGPD:</strong> seus prontuários ficam salvos exclusivamente na sua planilha privada.
+            </div>
+          </div>
+          <button type="button" class="btn ghost small" onclick="openLgpdModal()" style="width:auto;padding:4px 9px;font-size:11px;background:#ffffff;border-color:#7dd3fc;color:#0284c7;font-weight:700;border-radius:8px;flex-shrink:0;">
+            Termos &amp; LGPD ↗
+          </button>
+        </div>
+
+        <details id="setupAdvancedDetails" class="hidden" style="margin-top:4px;font-size:11.5px;color:var(--ink-soft);border-top:1px solid var(--line);padding-top:8px;">
           <summary style="cursor:pointer;color:var(--primary);font-weight:600;">⚙️ Configuração avançada (Link Apps Script personalizado)</summary>
           <div style="margin-top:6px;">
             <label style="font-size:11px;display:block;margin-bottom:4px;">URL personalizada (/exec)</label>
@@ -2856,37 +3005,132 @@ function applyClinicalTemplate(type){
   showToast('Modelo clínico aplicado com sucesso!', 'ok');
 }
 
+var _setupAuthMode = 'register'; // 'register' | 'login'
+
+function setSetupAuthMode(mode){
+  _setupAuthMode = (mode === 'login') ? 'login' : 'register';
+  var isLogin = (_setupAuthMode === 'login');
+  var regBtn = document.getElementById('setupModeRegisterBtn');
+  var logBtn = document.getElementById('setupModeLoginBtn');
+  if(regBtn) regBtn.classList.toggle('active', !isLogin);
+  if(logBtn) logBtn.classList.toggle('active', isLogin);
+
+  var nameGroup = document.getElementById('setupNameFieldGroup');
+  if(nameGroup) nameGroup.classList.toggle('hidden', isLogin);
+  var optDetails = document.getElementById('setupOptionalDetails');
+  if(optDetails) optDetails.classList.toggle('hidden', isLogin);
+  var agendaNotice = document.getElementById('setupAgendaNotice');
+  if(agendaNotice) agendaNotice.classList.toggle('hidden', isLogin);
+  var howStrip = document.getElementById('setupHowItWorks');
+  if(howStrip) howStrip.classList.toggle('hidden', isLogin);
+
+  var numEmail = document.getElementById('setupNumEmail');
+  var numPin = document.getElementById('setupNumPin');
+  if(numEmail) numEmail.textContent = isLogin ? '1' : '2';
+  if(numPin) numPin.textContent = isLogin ? '2' : '3';
+
+  var subtitle = document.getElementById('setupModeSubtitle');
+  if(subtitle){
+    subtitle.innerHTML = isLogin
+      ? 'Informe o <strong>mesmo Gmail e PIN</strong> que você cadastrou antes para sincronizar seus pacientes, agenda e financeiro neste aparelho.'
+      : 'Preencha apenas <strong>3 campos</strong> abaixo. Sua planilha privada é criada automaticamente no Google Drive, sem configuração técnica.';
+  }
+  var emailHint = document.getElementById('setupEmailHint');
+  if(emailHint){
+    emailHint.textContent = isLogin
+      ? 'O mesmo e-mail do Google usado no seu primeiro cadastro.'
+      : 'Usado para compartilhar sua planilha privada no Google Drive e vincular sua agenda.';
+  }
+  var pinLabel = document.getElementById('setupPinLabelText');
+  if(pinLabel){
+    pinLabel.textContent = isLogin
+      ? 'Seu PIN de Acesso (4 a 8 números) *'
+      : 'Crie um PIN de Acesso (4 a 8 números) *';
+  }
+  var pinInp = document.getElementById('setupPinInput');
+  if(pinInp){
+    pinInp.placeholder = isLogin ? 'Digite o PIN da sua conta' : 'Ex: 1234';
+    pinInp.autocomplete = isLogin ? 'current-password' : 'new-password';
+  }
+  var btnSalvar = document.getElementById('btnSalvarSetup');
+  if(btnSalvar && !_settingsOpen){
+    btnSalvar.innerHTML = isLogin
+      ? '<span>🔑 Entrar e Sincronizar Minha Conta</span>'
+      : '<span>🚀 Criar Minha Conta Grátis</span>';
+  }
+  var errEl = document.getElementById('setupError');
+  if(errEl) errEl.classList.add('hidden');
+  onSetupPinInput();
+}
+
+function toggleSetupPinVisibility(){
+  var inp = document.getElementById('setupPinInput');
+  var btn = document.getElementById('setupPinToggleBtn');
+  if(!inp) return;
+  var showing = (inp.type === 'text');
+  inp.type = showing ? 'password' : 'text';
+  if(btn) btn.textContent = showing ? '👁️' : '🙈';
+}
+
+function onSetupPinInput(){
+  var inp = document.getElementById('setupPinInput');
+  var fb = document.getElementById('setupPinFeedback');
+  if(!inp || !fb) return;
+  var digitsOnly = String(inp.value || '').replace(/\D+/g, '');
+  if(inp.value !== digitsOnly) inp.value = digitsOnly;
+  if(!digitsOnly){
+    fb.style.color = 'var(--ink-soft)';
+    fb.textContent = (_setupAuthMode === 'login')
+      ? 'Digite o PIN de 4 a 8 números que você escolheu ao criar sua conta.'
+      : 'Guarde este número: você vai usá-lo com seu Gmail se abrir o app em outro celular ou computador.';
+  } else if(digitsOnly.length < 4){
+    fb.style.color = '#b45309';
+    fb.textContent = 'Faltam pelo menos ' + (4 - digitsOnly.length) + ' número(s) (mínimo 4 dígitos).';
+  } else {
+    fb.style.color = '#15803d';
+    fb.textContent = (_setupAuthMode === 'login')
+      ? '✓ PIN com ' + digitsOnly.length + ' dígitos pronto para entrar.'
+      : '✓ PIN válido (' + digitsOnly.length + ' dígitos) — lembre-se dele para usar em outros aparelhos.';
+  }
+}
+
 var _registerInFlight = false;
 async function conectarPrimeiroAcessoAutomatico(){
   if(_registerInFlight) return;
+  var isLoginMode = (_setupAuthMode === 'login');
   var name = (document.getElementById('providerNameInput').value || '').trim();
   var doc = (document.getElementById('providerDocInput').value || '').trim();
   var contact = (document.getElementById('providerContactInput').value || '').trim();
   var calInput = document.getElementById('calendarIdInput');
   var email = calInput ? calInput.value.trim().toLowerCase() : '';
   var pinInput = document.getElementById('setupPinInput');
-  var pinVal = pinInput ? pinInput.value.replace(/\s+/g, '') : '';
+  var pinVal = pinInput ? pinInput.value.replace(/\D+/g, '') : '';
   var addrInput = document.getElementById('providerAddressInput');
   var address = addrInput ? addrInput.value.trim() : '';
   var kmlInput = document.getElementById('providerCarKmlInput');
   var kmlVal = (kmlInput && parseFloat(kmlInput.value) > 0) ? parseFloat(kmlInput.value) : 12;
   var gasInput = document.getElementById('providerGasPriceInput');
   var gasVal = (gasInput && parseFloat(gasInput.value) > 0) ? parseFloat(gasInput.value) : 5.80;
+  var defaultTabEl = document.getElementById('defaultTabSelect');
+  var defaultTabVal = defaultTabEl ? defaultTabEl.value : 'agenda';
   var errEl = document.getElementById('setupError');
   errEl.classList.add('hidden');
 
-  if(!name){
-    errEl.textContent = 'Por favor, informe seu nome completo.';
+  if(!isLoginMode && !name){
+    errEl.textContent = 'Por favor, informe seu nome profissional (como aparece nos recibos).';
     errEl.classList.remove('hidden');
+    var nameInp = document.getElementById('providerNameInput');
+    if(nameInp) nameInp.focus();
     return;
   }
   if(!email || email.indexOf('@') === -1){
-    errEl.textContent = 'Por favor, informe um e-mail válido do Google (Gmail) para vincular sua planilha e agenda.';
+    errEl.textContent = 'Por favor, informe um e-mail válido do Google (Gmail).';
     errEl.classList.remove('hidden');
+    if(calInput) calInput.focus();
     return;
   }
   if(!/^\d{4,8}$/.test(pinVal)){
-    errEl.textContent = 'Por favor, informe um PIN numérico de 4 a 8 dígitos para proteger o acesso à sua conta.';
+    errEl.textContent = 'Por favor, informe um PIN numérico de 4 a 8 dígitos.';
     errEl.classList.remove('hidden');
     if(pinInput) pinInput.focus();
     return;
@@ -2897,7 +3141,9 @@ async function conectarPrimeiroAcessoAutomatico(){
   var origText = btn ? btn.innerHTML : '';
   if(btn){
     btn.disabled = true;
-    btn.innerHTML = '⏳ Conectando sua planilha e configurando o app...';
+    btn.innerHTML = isLoginMode
+      ? '⏳ Verificando sua conta e sincronizando dados...'
+      : '⏳ Criando sua planilha privada e configurando o app...';
   }
 
   // Gera ou recupera o ID único de usuário
@@ -2913,6 +3159,7 @@ async function conectarPrimeiroAcessoAutomatico(){
   try {
     var payload = {
       action: 'register_user',
+      onlyExisting: isLoginMode,
       usuarioId: usuarioId,
       email: email,
       pin: pinVal,
@@ -2944,34 +3191,44 @@ async function conectarPrimeiroAcessoAutomatico(){
       throw new Error((data && data.error) || 'Não foi possível criar/conectar sua planilha no servidor.');
     }
 
-    // Adota sempre o usuarioId canônico retornado pelo servidor (garante reuso da mesma planilha entre aparelhos)
+    // Adota sempre o usuarioId canônico e os dados salvos retornados pelo servidor
     var resolvedUsuarioId = (data.usuarioId && String(data.usuarioId).trim()) || usuarioId;
+    var remoteCfg = (data.config && typeof data.config === 'object') ? data.config : {};
+    var resolvedName = name || remoteCfg.NomeProfissional || email.split('@')[0] || 'Profissional';
+    var resolvedDoc = doc || remoteCfg.Documento || '';
+    var resolvedContact = contact || remoteCfg.Telefone || '';
+    var resolvedAddress = address || remoteCfg.EnderecoBase || '';
+    var resolvedKml = (remoteCfg.ConsumoKmL && parseFloat(remoteCfg.ConsumoKmL) > 0) ? parseFloat(remoteCfg.ConsumoKmL) : kmlVal;
+    var resolvedGas = (remoteCfg.PrecoGasolina && parseValor(remoteCfg.PrecoGasolina) > 0) ? parseValor(remoteCfg.PrecoGasolina) : gasVal;
     var sheetUrl = data.spreadsheetUrl || '';
     var newConfig = {
       usuarioId: resolvedUsuarioId,
       hasPin: !!(data.hasPin || pinVal),
       scriptUrl: targetUrl,
-      providerName: name,
-      providerDoc: doc,
-      providerContact: contact,
+      providerName: resolvedName,
+      providerDoc: resolvedDoc,
+      providerContact: resolvedContact,
       calendarId: email,
-      homeAddress: address,
-      carKmPerLiter: kmlVal,
-      gasPrice: gasVal,
+      homeAddress: resolvedAddress,
+      carKmPerLiter: resolvedKml,
+      gasPrice: resolvedGas,
+      defaultTab: defaultTabVal,
       spreadsheetUrl: sheetUrl
     };
     if(pinInput) pinInput.value = '';
 
     localStorage.setItem(CONFIG_KEY, JSON.stringify(newConfig));
+    localStorage.setItem('ff_default_tab', defaultTabVal);
     localStorage.setItem('ff_calendar_id', email);
     localStorage.setItem('ff_usuario_id', resolvedUsuarioId);
-    localStorage.setItem('ff_home_address', address);
-    localStorage.setItem('ff_car_kml', String(kmlVal));
-    localStorage.setItem('ff_gas_price', String(gasVal));
+    localStorage.setItem('ff_home_address', resolvedAddress);
+    localStorage.setItem('ff_car_kml', String(resolvedKml));
+    localStorage.setItem('ff_gas_price', String(resolvedGas));
     if(sheetUrl) localStorage.setItem('ff_user_sheet_url', sheetUrl);
     config = newConfig;
+    if(pinInput) pinInput.value = '';
 
-    contabilizarAcesso('Registro Novo Fisioterapeuta: ' + name + ' (' + email + ')');
+    contabilizarAcesso((isLoginMode ? 'Login Conta Existente: ' : 'Registro Novo Fisioterapeuta: ') + resolvedName + ' (' + email + ')');
 
     document.getElementById('setupScreen').classList.add('hidden');
     document.getElementById('mainScreen').classList.remove('hidden');
@@ -2981,9 +3238,13 @@ async function conectarPrimeiroAcessoAutomatico(){
     updateMonthLabel();
     updateGCalBannerUI();
     await loadData();
-    switchMainTab('agenda');
-    showToast('🎉 Pronto! Adicione a agenda Fisioflow ao Google Agenda.', 'ok');
-    openCalendarSettingsModal(true);
+    switchMainTab(getDefaultTab());
+    if(isLoginMode){
+      showToast('👋 Bem-vindo(a) de volta, ' + resolvedName + '! Dados sincronizados.', 'ok');
+    } else {
+      showToast('🎉 Pronto! Agora adicione a agenda Fisioflow ao Google Agenda.', 'ok');
+      openCalendarSettingsModal(true);
+    }
   } catch(err) {
     errEl.innerHTML = '⚠️ Erro ao registrar no servidor central: ' + escapeHtml(err.message) + '<br>Você pode tentar novamente ou entrar no <a href="javascript:void(0)" onclick="ativarModoDemonstracao()" style="color:var(--primary);font-weight:700;">Modo Demonstração</a>.';
     errEl.classList.remove('hidden');
@@ -12230,12 +12491,30 @@ function openSettings(){
   document.getElementById('fab').classList.add('hidden');
   document.getElementById('setupScreen').classList.remove('hidden');
   document.getElementById('setupTitle').textContent = 'Configurações';
-  document.getElementById('setupIntro').textContent = 'Atualize seus dados cadastrais, agenda vinculada e link da planilha.';
+  document.getElementById('setupIntro').textContent = 'Atualize seu perfil profissional, preferências, PIN de acesso e backup.';
   var topBackBtn = document.getElementById('setupTopBackBtn');
   if(topBackBtn) topBackBtn.classList.remove('hidden');
   document.getElementById('setupCancelBtn').classList.remove('hidden');
   document.getElementById('backupBox').classList.remove('hidden');
   document.getElementById('diagBox').classList.remove('hidden');
+
+  // Oculta elementos exclusivos do primeiro acesso e mostra campos de perfil completos
+  ['setupHowItWorks', 'setupAuthModeTabs', 'setupAgendaNotice', 'setupDemoBtn'].forEach(function(elId){
+    var el = document.getElementById(elId);
+    if(el) el.classList.add('hidden');
+  });
+  var nameGrp = document.getElementById('setupNameFieldGroup');
+  if(nameGrp) nameGrp.classList.remove('hidden');
+  var numN = document.getElementById('setupNumName');
+  var numE = document.getElementById('setupNumEmail');
+  if(numN) numN.classList.add('hidden');
+  if(numE) numE.classList.add('hidden');
+  var modeSub = document.getElementById('setupModeSubtitle');
+  if(modeSub) modeSub.textContent = 'Edite suas informações profissionais abaixo e toque em Salvar.';
+  var optDet = document.getElementById('setupOptionalDetails');
+  if(optDet){ optDet.classList.remove('hidden'); optDet.open = true; }
+  var advDet = document.getElementById('setupAdvancedDetails');
+  if(advDet) advDet.classList.remove('hidden');
 
   var sheetUrl = (config && config.spreadsheetUrl) || localStorage.getItem('ff_user_sheet_url') || '';
   var boxSheet = document.getElementById('boxUserSpreadsheetLink');
@@ -12565,9 +12844,10 @@ async function init(){
     if(document.getElementById('providerGasPriceInput')){
       document.getElementById('providerGasPriceInput').value = getGasPrice();
     }
+    setSetupAuthMode('register');
     var btnSalvar = document.getElementById('btnSalvarSetup');
     if(btnSalvar){
-      btnSalvar.innerHTML = '<span>🚀 Conectar e Criar Minha Planilha</span>';
+      btnSalvar.innerHTML = '<span>🚀 Criar Minha Conta Grátis</span>';
       btnSalvar.onclick = conectarPrimeiroAcessoAutomatico;
     }
     document.getElementById('setupScreen').classList.remove('hidden');
