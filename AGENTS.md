@@ -31,7 +31,8 @@ node --test test/*.test.js   # suíte completa (helpers, pós-ações, provision
 
 ## Deploy
 
-- GitHub Pages a partir da `main`: <https://matheusdochapeu-hub.github.io/fisioflow/>
+- **Produção (link público para terceiros — Netlify):** <https://fisioflow-app.netlify.app>
+- Espelho GitHub Pages a partir da `main`: <https://matheusdochapeu-hub.github.io/fisioflow/>
 - CI em `.github/workflows/ci.yml`: roda a suíte de testes em todo push/PR.
 
 ## Arquivos-chave
