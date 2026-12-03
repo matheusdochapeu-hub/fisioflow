@@ -1681,19 +1681,53 @@ function doPost(e) {
       var existingMap = {};
       existingRows.forEach(function(r) { if (r.ID) existingMap[String(r.ID)] = true; });
 
+      // Pré-carrega mapa de pacientes uma única vez (elimina N+1 leituras da aba Pacientes em escalas semanais/mensais)
+      var pacById = {};
+      try {
+        var allPacsBatch = sheetToObjects_(getPacSheet_());
+        for (var pIdx = 0; pIdx < allPacsBatch.length; pIdx++) {
+          if (allPacsBatch[pIdx] && allPacsBatch[pIdx].ID) {
+            pacById[String(allPacsBatch[pIdx].ID)] = allPacsBatch[pIdx];
+          }
+        }
+      } catch(ePacMap) {}
+
       var nowBatch = new Date().toISOString();
       var eventIds = {};
       var syncedCount = 0;
       var warnings = [];
       var rowsToAdd = [];
+      var calendarWriteBlocked = false;
 
-      items.forEach(function(it) {
+      for (var bIdx = 0; bIdx < items.length; bIdx++) {
+        var it = items[bIdx];
+        if (!it || !it.data) continue;
+        if (!it.id) it.id = 'ag_' + Date.now() + '_' + bIdx;
         if (!it.calendarId && body.calendarId) it.calendarId = body.calendarId;
-        var cRes;
-        if (it.calendarEventId) {
-          cRes = updateCalendarEventForSchedule_(it);
-        } else {
-          cRes = createCalendarEventForSchedule_(it);
+
+        // Enriquecimento em memória sem re-ler a aba Pacientes
+        if ((!it.endereco || !it.telefone || !it.pacienteDisplay) && it.pacienteId && pacById[String(it.pacienteId)]) {
+          var pInfo = pacById[String(it.pacienteId)];
+          if (!it.pacienteDisplay) it.pacienteDisplay = pInfo.NomeFantasia || pInfo.Nome || it.pacienteNome || 'Paciente';
+          if (!it.telefone && pInfo.Telefone) it.telefone = String(pInfo.Telefone);
+          if (!it.endereco) {
+            it.endereco = [pInfo.Endereco, pInfo.Bairro, pInfo.Cidade].filter(function(x) { return !!x; }).join(', ');
+          }
+        }
+
+        var cRes = { eventId: '', warning: '' };
+        if (!calendarWriteBlocked) {
+          var preResolved = resolveUserCalendar_(it.calendarId);
+          if (!preResolved || !preResolved.cal || preResolved.mode === 'blocked_dev_account') {
+            calendarWriteBlocked = true;
+            if (preResolved && preResolved.warning && warnings.indexOf(preResolved.warning) === -1) {
+              warnings.push(preResolved.warning);
+            }
+          } else if (it.calendarEventId) {
+            cRes = updateCalendarEventForSchedule_(it);
+          } else {
+            cRes = createCalendarEventForSchedule_(it);
+          }
         }
         var cId = (cRes && cRes.eventId) || it.calendarEventId || '';
         eventIds[it.id] = cId;
@@ -1727,10 +1761,11 @@ function doPost(e) {
             nowBatch
           ]);
         }
-      });
+      }
       if (rowsToAdd.length > 0) {
         sAg.getRange(sAg.getLastRow() + 1, 1, rowsToAdd.length, AGEND_HEADERS.length).setValues(rowsToAdd);
       }
+      result.createdCount = rowsToAdd.length;
       result.eventIds = eventIds;
       result.eventMap = eventIds;
       result.calendarSyncedCount = syncedCount;

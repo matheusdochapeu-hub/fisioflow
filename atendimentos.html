@@ -4114,7 +4114,9 @@ function exportPatientFichaPDF(patientId){
   addField('Telefone / WhatsApp', p.telefone || 'Não informado');
   addField('2º Contato / Familiar', p.contato02 || 'Não informado');
   addField('Endereço', [p.endereco, p.bairro, p.cidade].filter(Boolean).join(' - ') || 'Não informado');
-  addField('Frequência Semanal', (p.frequenciaSemanal || '1') + 'x por semana');
+  var freqTxt = p.frequenciaSemanal ? String(p.frequenciaSemanal).trim() : 'Não informada';
+  if(/^\d+$/.test(freqTxt)) freqTxt += 'x por semana';
+  addField('Frequência Semanal', freqTxt);
   addField('TCLE Assinado', p.tcle || 'Não');
   addField('Contrato Assinado', p.contrato || 'Não');
 
@@ -9986,10 +9988,12 @@ function openScheduleModal(preSelectPatientId, preSelectDate){
     : activePatients[0];
   var defaultValor = firstPat && firstPat.valorPadrao ? parseValor(firstPat.valorPadrao).toFixed(2) : '';
 
-  // Datas padrão para geração em lote (hoje até fim do mês)
+  // Datas padrão para geração em lote (mínimo de 1 semana cheia ou até o fim do mês, o que for maior)
   var dStart = new Date(defaultDate + 'T12:00:00');
   if(isNaN(dStart.getTime())) dStart = new Date();
   var dEndMonth = new Date(dStart.getFullYear(), dStart.getMonth() + 1, 0);
+  var dMinWeekEnd = new Date(dStart.getFullYear(), dStart.getMonth(), dStart.getDate() + 6);
+  if(dEndMonth < dMinWeekEnd) dEndMonth = dMinWeekEnd;
 
   var patOptions = activePatients.map(function(p){
     var sel = (firstPat && p.id === firstPat.id) ? 'selected' : '';
@@ -10674,6 +10678,9 @@ function applyBatchPreset(preset){
 function getBatchHoraForDow(dow, fallbackHora){
   var key = String(dow);
   var baseHora = fallbackHora || (document.getElementById('schedHoraInput') ? document.getElementById('schedHoraInput').value : '') || '14:00';
+  if(schedDowCustom[key] && schedDowTimes[key]){
+    return schedDowTimes[key];
+  }
   var chips = document.querySelectorAll('.dow-chip.active');
   if(chips.length <= 1){
     return baseHora;
@@ -10682,7 +10689,8 @@ function getBatchHoraForDow(dow, fallbackHora){
 }
 
 function onBaseHoraChange(newHora){
-  var val = newHora || '14:00';
+  var val = newHora || '';
+  if(!val) return;
   var chips = document.querySelectorAll('.dow-chip.active');
   for(var i = 0; i < chips.length; i++){
     var d = String(chips[i].getAttribute('data-dow'));
@@ -10697,9 +10705,9 @@ function onBaseHoraChange(newHora){
 
 function onDowTimeInput(dow, val){
   var key = String(dow);
-  schedDowTimes[key] = val || '14:00';
+  if(!val) return;
+  schedDowTimes[key] = val;
   schedDowCustom[key] = true;
-  // Se for o primeiro dia ou todos tiverem o mesmo horário, sincroniza o campo base também
   var activeChips = document.querySelectorAll('.dow-chip.active');
   if(activeChips.length === 1){
     var hInp = document.getElementById('schedHoraInput');
@@ -10770,10 +10778,11 @@ function toggleBatchPreviewAll(){
   updateBatchPreview();
 }
 
+var BATCH_SCHED_MAX_DAYS = 180;
 function computeBatchDates(){
   var startVal = document.getElementById('schedBatchStart') ? document.getElementById('schedBatchStart').value : '';
   var endVal = document.getElementById('schedBatchEnd') ? document.getElementById('schedBatchEnd').value : '';
-  if(!startVal || !endVal || startVal > endVal) return [];
+  if(!isValidIsoDay(startVal) || !isValidIsoDay(endVal) || startVal > endVal) return [];
 
   var chips = document.querySelectorAll('.dow-chip.active');
   var selectedDows = {};
@@ -10786,7 +10795,7 @@ function computeBatchDates(){
   var cur = new Date(startVal + 'T12:00:00');
   var end = new Date(endVal + 'T12:00:00');
   var maxGuard = 0;
-  while(cur <= end && maxGuard < 120){
+  while(cur <= end && maxGuard < BATCH_SCHED_MAX_DAYS){
     if(selectedDows[cur.getDay()]){
       dates.push(isoDate(cur));
     }
@@ -10799,9 +10808,24 @@ function computeBatchDates(){
 function updateBatchPreview(){
   var box = document.getElementById('schedBatchPreview');
   if(!box) return;
+  var startVal = document.getElementById('schedBatchStart') ? document.getElementById('schedBatchStart').value : '';
+  var endVal = document.getElementById('schedBatchEnd') ? document.getElementById('schedBatchEnd').value : '';
+  var chipsActive = document.querySelectorAll('.dow-chip.active');
+  if(!isValidIsoDay(startVal) || !isValidIsoDay(endVal)){
+    box.innerHTML = '<span style="color:var(--err);font-weight:600;">⚠️ Informe uma Data Inicial e uma Data Final válidas.</span>';
+    return;
+  }
+  if(startVal > endVal){
+    box.innerHTML = '<span style="color:var(--err);font-weight:600;">⚠️ A Data Final (' + formatDateBR(endVal) + ') não pode ser anterior à Data Inicial (' + formatDateBR(startVal) + ').</span>';
+    return;
+  }
+  if(chipsActive.length === 0){
+    box.innerHTML = 'Selecione os dias da semana acima para visualizar as datas e horários que serão agendados.';
+    return;
+  }
   var dates = computeBatchDates();
   if(dates.length === 0){
-    box.innerHTML = 'Selecione os dias da semana acima para visualizar as datas e horários que serão agendadas.';
+    box.innerHTML = '<span style="color:var(--warn);font-weight:600;">⚠️ Nenhum dos dias da semana marcados ocorre entre ' + formatDateBR(startVal) + ' e ' + formatDateBR(endVal) + '. Amplie o período acima (ex.: clique em "Próximas 2 Semanas" ou "Este Mês Inteiro").</span>';
     return;
   }
   var diasSemanaCurto = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -10864,13 +10888,37 @@ async function submitSchedule(){
   var targetDates = [];
   if(schedModalMode === 'single'){
     var dt = document.getElementById('schedDateInput') ? document.getElementById('schedDateInput').value : '';
-    if(!dt){ alert('Informe a data da sessão.'); return; }
+    if(!isValidIsoDay(dt)){ alert('Informe uma data válida para a sessão.'); return; }
     targetDates = [dt];
   } else {
+    var bStart = document.getElementById('schedBatchStart') ? document.getElementById('schedBatchStart').value : '';
+    var bEnd = document.getElementById('schedBatchEnd') ? document.getElementById('schedBatchEnd').value : '';
+    var activeDowChips = document.querySelectorAll('.dow-chip.active');
+    if(!isValidIsoDay(bStart) || !isValidIsoDay(bEnd)){
+      alert('Informe uma Data Inicial e uma Data Final válidas.');
+      return;
+    }
+    if(bStart > bEnd){
+      alert('A Data Final não pode ser anterior à Data Inicial.');
+      return;
+    }
+    if(activeDowChips.length === 0){
+      alert('Selecione pelo menos um dia da semana (Seg, Ter, Qua...).');
+      return;
+    }
     targetDates = computeBatchDates();
     if(targetDates.length === 0){
-      alert('Selecione pelo menos um dia da semana e verifique o período inicial e final.');
+      alert('Nenhum dos dias da semana marcados ocorre entre ' + formatDateBR(bStart) + ' e ' + formatDateBR(bEnd) + '. Amplie o período de datas.');
       return;
+    }
+    // Valida cada horário configurado por dia da semana
+    for(var dChk = 0; dChk < targetDates.length; dChk++){
+      var chkDow = new Date(targetDates[dChk] + 'T12:00:00').getDay();
+      var chkHora = getBatchHoraForDow(chkDow, hora);
+      if(!/^\d{1,2}:\d{2}$/.test(String(chkHora || ''))){
+        alert('Informe um horário válido para todos os dias da semana selecionados.');
+        return;
+      }
     }
   }
 
@@ -10889,18 +10937,18 @@ async function submitSchedule(){
     if(!confirm(msg)) return;
   }
 
-  // Filtra datas que já possuem agendamento ativo no mesmo horário para este paciente (evita duplicar escala)
+  // Filtra datas que já possuem agendamento ativo no MESMO horário para este paciente (permite 2 sessões em horários diferentes no mesmo dia)
   var filteredDates = targetDates.filter(function(dt){
     var dtDow = new Date(dt + 'T12:00:00').getDay();
-    var targetHora = schedModalMode === 'batch' ? getBatchHoraForDow(dtDow, hora) : hora;
+    var targetHora = String(schedModalMode === 'batch' ? getBatchHoraForDow(dtDow, hora) : hora).slice(0, 5);
     var dup = schedules.some(function(sc){
-      return sc.status !== 'Cancelado' && sc.data === dt && scheduleMatchesPatient(sc, p) && (schedModalMode === 'batch' || (sc.hora || '') === (targetHora || ''));
+      return sc.status !== 'Cancelado' && !isBlockSchedule(sc) && sc.data === dt && scheduleMatchesPatient(sc, p) && String(sc.hora || '').slice(0, 5) === targetHora;
     });
     return !dup;
   });
 
   if(filteredDates.length === 0){
-    alert('Este paciente já possui agendamento ativo na(s) data(s) selecionada(s).');
+    alert('Este paciente já possui agendamento ativo no mesmo horário para toda(s) a(s) data(s) selecionada(s).');
     return;
   }
 
@@ -10950,11 +10998,16 @@ async function submitSchedule(){
   createdItems.forEach(function(item){ schedules.push(item); });
   saveLocalSchedules();
 
-  // Ajusta o mês da agenda para o primeiro agendamento criado
+  // Ajusta o mês e a visualização da agenda para o usuário enxergar imediatamente a escala criada
   if(createdItems.length > 0 && createdItems[0].data){
     var firstDt = new Date(createdItems[0].data + 'T12:00:00');
     if(!isNaN(firstDt.getTime())){
       agendaMonth = new Date(firstDt.getFullYear(), firstDt.getMonth(), 1);
+    }
+    if(createdItems.length > 1){
+      agendaSelectedDay = null; // Mostra o mês inteiro para exibir todas as datas da escala semanal/mensal
+    } else if(agendaSelectedDay && agendaSelectedDay !== createdItems[0].data){
+      agendaSelectedDay = createdItems[0].data;
     }
   }
 
@@ -11015,23 +11068,28 @@ async function submitSchedule(){
           endereco: patEnd
         });
       });
-      var respB = await postAction({
-        action: 'create_schedules_batch',
-        calendarId: calId,
-        items: batchItems
-      });
-      var evMap = (respB && (respB.eventMap || respB.eventIds)) || null;
+      var BATCH_CHUNK = 10;
       var remoteSynced = 0;
-      if(evMap){
-        createdItems.forEach(function(it){
-          if(evMap[it.id] && !it.calendarEventId){
-            it.calendarEventId = evMap[it.id];
-            remoteSynced++;
-          }
+      for(var cStart = 0; cStart < batchItems.length; cStart += BATCH_CHUNK){
+        var chunkItems = batchItems.slice(cStart, cStart + BATCH_CHUNK);
+        var respB = await postAction({
+          action: 'create_schedules_batch',
+          calendarId: calId,
+          items: chunkItems
         });
-        saveLocalSchedules();
-        renderAgendaTab();
+        var evMap = (respB && (respB.eventMap || respB.eventIds)) || null;
+        if(evMap){
+          chunkItems.forEach(function(chIt){
+            var orig = createdItems.find(function(x){ return x.id === chIt.id; });
+            if(orig && evMap[orig.id] && !orig.calendarEventId){
+              orig.calendarEventId = evMap[orig.id];
+              remoteSynced++;
+            }
+          });
+        }
       }
+      saveLocalSchedules();
+      renderAgendaTab();
       var totalSynced = directSyncedCount + remoteSynced;
       if(totalSynced > 0){
         showToast(totalSynced + ' evento(s) na Google Agenda!', 'ok');
@@ -11039,6 +11097,7 @@ async function submitSchedule(){
     }
   }catch(err){
     console.warn('Aviso ao sincronizar agendamento com Apps Script:', err);
+    showToast('⚠️ Agendado localmente, mas falhou ao salvar na planilha: ' + (err && err.message ? err.message : 'verifique a conexão'), 'err');
   }
 }
 
@@ -11108,7 +11167,8 @@ async function submitEditSchedule(id){
   var novoSt = document.getElementById('editSchedStatus') ? document.getElementById('editSchedStatus').value : sc.status;
   var novaObs = (document.getElementById('editSchedObs') ? document.getElementById('editSchedObs').value : '').trim();
 
-  if(!novaData){ alert('Informe a data.'); return; }
+  if(!isValidIsoDay(novaData)){ alert('Informe uma data válida.'); return; }
+  if(!/^\d{1,2}:\d{2}$/.test(String(novaHora || ''))){ alert('Informe um horário válido.'); return; }
 
   sc.data = novaData;
   sc.hora = novaHora;
@@ -11159,6 +11219,7 @@ async function submitEditSchedule(id){
     }
   }catch(err){
     console.warn('Aviso ao sincronizar edição de agendamento:', err);
+    showToast('⚠️ Alteração salva localmente, mas falhou ao sincronizar na planilha.', 'err');
   }
 }
 
@@ -11442,7 +11503,7 @@ async function submitVacationBlock(){
 
   closeModal();
   if(currentTab === 'agenda') renderAgendaTab();
-  if(currentTab === 'relatorios') renderReportBody();
+  if(currentTab === 'financeiro') renderReportBody();
 
   showToast('🏖️ ' + (rangeDates.length === 1 ? '1 dia de ausência registrado' : rangeDates.length + ' dias de ausência registrados') + ' com sucesso!', 'ok');
 
@@ -11523,7 +11584,7 @@ async function deleteVacationSchedule(id){
   if(idx > -1) schedules.splice(idx, 1);
   saveLocalSchedules();
   renderAgendaTab();
-  if(currentTab === 'relatorios') renderReportBody();
+  if(currentTab === 'financeiro') renderReportBody();
   showToast('Ausência removida.', 'ok');
 
   if(prevEventId){
@@ -11564,13 +11625,12 @@ async function completeScheduleCheckin(id, silentToast){
       var freshUrl = scriptUrl();
       var fSep = freshUrl.indexOf('?') > -1 ? '&' : '?';
       var fUid = getActiveUsuarioId();
-      var fEmail = (config && config.calendarId) || '';
       if(fUid && freshUrl.indexOf('/exec') > -1){ freshUrl += fSep + 'usuarioId=' + encodeURIComponent(fUid); fSep = '&'; }
-      if(fEmail && freshUrl.indexOf('/exec') > -1){ freshUrl += fSep + 'email=' + encodeURIComponent(fEmail); fSep = '&'; }
       freshUrl += fSep + '_t=' + Date.now();
       var freshRes = await fetch(freshUrl, { method: 'GET', cache: 'no-store' });
       if(freshRes.ok){
         var freshData = await freshRes.json();
+        if(freshData && freshData.success !== false){
         var knownIds = {};
         entries.forEach(function(e){ knownIds[e.id] = true; });
         (freshData.atendimentos || []).forEach(function(r){
@@ -11590,6 +11650,7 @@ async function completeScheduleCheckin(id, silentToast){
           });
         });
         rebuildFinancialDupIndex();
+        }
       }
     }
   }catch(eFresh){ /* sem rede: segue com o cache local */ }
@@ -11637,7 +11698,7 @@ async function completeScheduleCheckin(id, silentToast){
     id: newEntryId,
     nome: legalName,
     data: sc.data || isoDate(new Date()),
-    hora: sc.hora || nowTime(),
+    hora: sc.hora || isoTime(new Date()),
     valor: valorSessao,
     status: 'Pendente',
     paymentDate: '',

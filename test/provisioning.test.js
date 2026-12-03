@@ -504,4 +504,73 @@ test('atendimentos.html possui campo de PIN, removeu código legado da aba Check
   assert.equal(htmlSource.includes('function updateCheckinTabVisibility('), false, 'Código morto updateCheckinTabVisibility deve ter sido removido');
   assert.equal(htmlSource.includes('function handleGoogleOneClickOnboarding('), false, 'Código morto OAuth onboarding deve ter sido removido');
   assert.equal(htmlSource.includes("sep + 'email=' + encodeURIComponent(uEmail)"), false, 'loadData não deve enviar ?email= no GET');
+  assert.equal(htmlSource.includes("fSep + 'email='"), false, 'completeScheduleCheckin não deve enviar ?email= no GET');
+  assert.equal(htmlSource.includes('nowTime()'), false, 'Chamada quebrada nowTime() deve ter sido substituída por isoTime(new Date())');
+  assert.equal(htmlSource.includes("currentTab === 'relatorios'"), false, 'Referência à aba inexistente relatorios deve apontar para financeiro');
+  assert.ok(htmlSource.includes('var BATCH_CHUNK = 10;'), 'submitSchedule deve enviar escalas semanais/mensais em lotes seguros');
+});
+
+test('Code.gs create_schedules_batch grava 12 sessões semanais com sucesso mesmo sem CalendarApp direto', () => {
+  const env = createMockAppsScriptEnv();
+  const { sandbox, spreadsheets } = env;
+
+  const reg = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'register_user',
+        usuarioId: 'usr_escala',
+        email: 'escala@gmail.com',
+        pin: '1234',
+        nome: 'Dra. Escala'
+      })
+    }
+  }).getContent());
+
+  // Cadastra paciente
+  sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'create_patient',
+        usuarioId: 'usr_escala',
+        id: 'p_1',
+        nome: 'Joao Teste',
+        endereco: 'Rua A, 100',
+        telefone: '11999990000'
+      })
+    }
+  });
+
+  // Simula 12 sessões semanais (Seg/Qua/Sex por 4 semanas)
+  const items = [];
+  for (let i = 1; i <= 12; i++) {
+    const day = String(i).padStart(2, '0');
+    items.push({
+      id: 'ag_sem_' + i,
+      pacienteId: 'p_1',
+      pacienteNome: 'Joao Teste',
+      data: '2026-12-' + day,
+      hora: i % 2 === 0 ? '10:00' : '14:00',
+      duracaoMin: 50,
+      valor: 150,
+      status: 'Agendado'
+    });
+  }
+
+  const batchRes = JSON.parse(sandbox.doPost({
+    postData: {
+      contents: JSON.stringify({
+        action: 'create_schedules_batch',
+        usuarioId: 'usr_escala',
+        calendarId: 'escala@gmail.com',
+        items
+      })
+    }
+  }).getContent());
+
+  assert.equal(batchRes.success, true);
+  assert.equal(batchRes.createdCount, 12, 'Deve gravar todas as 12 sessões semanais na planilha');
+
+  const userSs = spreadsheets.get(reg.spreadsheetId);
+  const agSheet = userSs.getSheetByName('Agendamentos');
+  assert.equal(agSheet.getLastRow(), 13, 'Cabeçalho + 12 linhas gravadas em Agendamentos');
 });
