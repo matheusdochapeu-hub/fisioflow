@@ -600,4 +600,13 @@ test('Onboarding simplificado: onlyExisting impede criar planilha acidental em e
   assert.ok(htmlSource.includes('id="setupModeLoginBtn"'), 'Deve ter aba Já tenho conta');
   assert.ok(htmlSource.includes('function setSetupAuthMode('), 'Deve alternar entre cadastro e login');
   assert.ok(htmlSource.includes('function toggleSetupPinVisibility()'), 'Deve permitir visualizar/ocultar o PIN');
+
+  // Verifica destaque do botão "Testar primeiro" acima do formulário e botão "Fazer cadastro" no Modo Demonstração
+  const demoHeroIdx = htmlSource.indexOf('id="setupDemoHighlightCard"');
+  const formCardIdx = htmlSource.indexOf('id="googleOnboardCard"');
+  assert.ok(demoHeroIdx > -1 && formCardIdx > -1 && demoHeroIdx < formCardIdx, 'Cartão Testar primeiro deve aparecer em evidência acima do formulário');
+  assert.ok(htmlSource.includes('id="demoModeBanner"'), 'Modo Demonstração deve exibir banner no topo do app');
+  assert.ok(htmlSource.includes('id="btnDemoFazerCadastro"'), 'Banner de demonstração deve ter botão Fazer cadastro');
+  assert.ok(htmlSource.includes('onclick="voltarParaCadastroDoDemo()"'), 'Botão Fazer cadastro deve acionar voltarParaCadastroDoDemo()');
+  assert.ok(htmlSource.includes('function voltarParaCadastroDoDemo()'), 'Função voltarParaCadastroDoDemo deve existir');
 });

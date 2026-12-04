@@ -1287,6 +1287,94 @@
     padding: 9px 12px;
     margin-top: 4px;
   }
+  .setup-demo-hero {
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+    border: 1.5px solid #10b981;
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.12);
+  }
+  .setup-demo-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .setup-demo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #d1fae5;
+    color: #065f46;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    letter-spacing: 0.2px;
+  }
+  .btn-demo-hero {
+    width: 100%;
+    border: none;
+    border-radius: 12px;
+    padding: 13px 16px;
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 14.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28);
+    transition: transform 0.12s ease, filter 0.15s ease;
+  }
+  .btn-demo-hero:hover {
+    filter: brightness(1.06);
+  }
+  .btn-demo-hero:active {
+    transform: scale(0.985);
+  }
+  .demo-mode-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1.5px solid #f59e0b;
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 2px 10px rgba(245, 158, 11, 0.14);
+  }
+  .btn-demo-signup {
+    border: none;
+    border-radius: 999px;
+    padding: 9px 16px;
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-deep) 100%);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    box-shadow: 0 3px 10px rgba(181, 84, 46, 0.28);
+    transition: transform 0.12s ease, filter 0.15s ease;
+  }
+  .btn-demo-signup:hover {
+    filter: brightness(1.07);
+  }
+  .btn-demo-signup:active {
+    transform: scale(0.98);
+  }
 
 </style>
 </head>
@@ -1324,6 +1412,22 @@
         <div class="step-t">Sua agenda</div>
         <div class="step-s">Sincroniza no celular</div>
       </div>
+    </div>
+
+    <!-- Cartão em Evidência: Testar Primeiro (Modo Demonstração) -->
+    <div id="setupDemoHighlightCard" class="setup-demo-hero">
+      <div class="setup-demo-hero-top">
+        <div style="font-weight:800;font-size:14px;color:#065f46;display:flex;align-items:center;gap:6px;">
+          <span>👀</span> <span>Quer conhecer antes de se cadastrar?</span>
+        </div>
+        <span class="setup-demo-badge">✨ Sem cadastro · 1 clique</span>
+      </div>
+      <p style="font-size:12px;color:#047857;line-height:1.4;margin:0 0 10px;">
+        Explore o app agora mesmo com pacientes, agenda, evoluções e financeiro de exemplo. Quando quiser, é só clicar em <strong>Fazer cadastro</strong>.
+      </p>
+      <button type="button" id="setupDemoBtn" class="btn-demo-hero" onclick="ativarModoDemonstracao()">
+        <span>🎯 Testar primeiro no Modo Demonstração</span>
+      </button>
     </div>
 
     <!-- Card Principal de Cadastro / Login / Configurações -->
@@ -1447,9 +1551,6 @@
           <button type="button" class="btn primary" id="btnSalvarSetup" onclick="conectarPrimeiroAcessoAutomatico()" style="width:100%;padding:13px;font-size:14.5px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;">
             <span>🚀 Criar Minha Conta Grátis</span>
           </button>
-          <button type="button" id="setupDemoBtn" class="btn ghost" onclick="ativarModoDemonstracao()" style="width:100%;padding:10px;font-size:13px;border-color:var(--line-strong);color:var(--ink-soft);font-weight:600;">
-            🎯 Testar primeiro no Modo Demonstração (sem cadastro)
-          </button>
 
           <button id="setupCancelBtn" class="btn ghost hidden" onclick="cancelSetup()">Cancelar</button>
         </div>
@@ -1521,6 +1622,21 @@
         <button class="icon-btn" onclick="openSettings()" title="Configurações" aria-label="Configurações">&#9881;</button>
       </div>
     </header>
+
+    <!-- Banner do Modo Demonstração com botão para voltar e fazer cadastro -->
+    <div id="demoModeBanner" class="demo-mode-banner hidden" role="region" aria-label="Modo Demonstração">
+      <div style="min-width:0;flex:1;">
+        <div style="font-weight:800;font-size:13px;color:#92400e;display:flex;align-items:center;gap:6px;">
+          <span>🧪</span> <span>Você está no Modo Demonstração</span>
+        </div>
+        <div style="font-size:11.5px;color:#b45309;line-height:1.35;margin-top:2px;">
+          Dados de exemplo salvos só neste aparelho. Gostou? Crie sua conta gratuita para salvar na nuvem.
+        </div>
+      </div>
+      <button type="button" id="btnDemoFazerCadastro" class="btn-demo-signup" onclick="voltarParaCadastroDoDemo()">
+        <span>🚀 Fazer cadastro</span>
+      </button>
+    </div>
 
     <div id="errorBanner" class="error-banner hidden"></div>
 
@@ -2838,6 +2954,77 @@ function handleDemoPostAction(payload){
   return { success: true, handled: true, id: payload.id || 'demo_' + Date.now() };
 }
 
+function updateDemoModeBanner(){
+  var banner = document.getElementById('demoModeBanner');
+  if(!banner) return;
+  var isDemo = !!(config && config.scriptUrl === 'demo');
+  banner.classList.toggle('hidden', !isDemo);
+}
+
+function voltarParaCadastroDoDemo(){
+  try {
+    localStorage.removeItem(CONFIG_KEY);
+    localStorage.removeItem('ff_demo_patients');
+    localStorage.removeItem('ff_demo_entries');
+    localStorage.removeItem('ff_demo_evos');
+    localStorage.removeItem('ff_demo_scheds');
+    localStorage.removeItem('ff_demo_seeded');
+    localStorage.removeItem('ff_has_sample_data');
+    localStorage.removeItem('ff_local_schedules');
+    if(String(localStorage.getItem('ff_calendar_id') || '').toLowerCase() === 'primary'){
+      localStorage.removeItem('ff_calendar_id');
+    }
+  } catch(e){}
+
+  config = null;
+  patients = [];
+  entries = [];
+  evolutions = [];
+  schedules = [];
+  _settingsOpen = false;
+
+  var demoBanner = document.getElementById('demoModeBanner');
+  if(demoBanner) demoBanner.classList.add('hidden');
+  document.getElementById('mainScreen').classList.add('hidden');
+  document.getElementById('fab').classList.add('hidden');
+
+  ['setupTopBackBtn', 'setupCancelBtn', 'backupBox', 'diagBox', 'boxUserSpreadsheetLink', 'boxPinSecurity', 'setupAdvancedDetails'].forEach(function(elId){
+    var el = document.getElementById(elId);
+    if(el) el.classList.add('hidden');
+  });
+
+  ['setupHowItWorks', 'setupDemoHighlightCard', 'setupAuthModeTabs', 'setupNameFieldGroup', 'setupPinFieldGroup', 'setupAgendaNotice', 'setupNumName', 'setupNumEmail', 'setupNumPin'].forEach(function(elId){
+    var el = document.getElementById(elId);
+    if(el) el.classList.remove('hidden');
+  });
+
+  var optDet = document.getElementById('setupOptionalDetails');
+  if(optDet){ optDet.classList.remove('hidden'); optDet.open = false; }
+
+  var titleEl = document.getElementById('setupTitle');
+  if(titleEl) titleEl.textContent = 'Bem-vindo ao FisioFlow!';
+  var introEl = document.getElementById('setupIntro');
+  if(introEl) introEl.textContent = 'Organize sua agenda, prontuários e financeiro em menos de 1 minuto — 100% gratuito.';
+
+  ['providerNameInput', 'calendarIdInput', 'setupPinInput', 'providerDocInput', 'providerContactInput', 'providerAddressInput'].forEach(function(inpId){
+    var inp = document.getElementById(inpId);
+    if(inp) inp.value = '';
+  });
+
+  setSetupAuthMode('register');
+  var btnSalvar = document.getElementById('btnSalvarSetup');
+  if(btnSalvar){
+    btnSalvar.innerHTML = '<span>🚀 Criar Minha Conta Grátis</span>';
+    btnSalvar.onclick = conectarPrimeiroAcessoAutomatico;
+  }
+
+  document.getElementById('setupScreen').classList.remove('hidden');
+  window.scrollTo(0, 0);
+  var nameInp = document.getElementById('providerNameInput');
+  if(nameInp) setTimeout(function(){ nameInp.focus(); }, 80);
+  showToast('Pronto! Preencha os 3 campos para criar sua conta gratuita.', 'ok');
+}
+
 function ativarModoDemonstracao(){
   var demoConfig = {
     scriptUrl: 'demo',
@@ -2857,10 +3044,11 @@ function ativarModoDemonstracao(){
   document.getElementById('fab').classList.remove('hidden');
   var pName = document.getElementById('providerNameDisplay');
   if(pName) pName.textContent = config.providerName;
+  updateDemoModeBanner();
   updateMonthLabel();
   switchMainTab('pacientes');
   loadData();
-  showToast('✨ Modo Demonstração ativado! Dados salvos localmente.', 'ok');
+  showToast('✨ Modo Demonstração ativado! Toque em "Fazer cadastro" no topo quando quiser criar sua conta.', 'ok');
 }
 
 async function carregarPacientesExemploRapido(){
@@ -3235,6 +3423,7 @@ async function conectarPrimeiroAcessoAutomatico(){
     document.getElementById('fab').classList.remove('hidden');
     var pName = document.getElementById('providerNameDisplay');
     if(pName) pName.textContent = config.providerName;
+    updateDemoModeBanner();
     updateMonthLabel();
     updateGCalBannerUI();
     await loadData();
@@ -12499,7 +12688,7 @@ function openSettings(){
   document.getElementById('diagBox').classList.remove('hidden');
 
   // Oculta elementos exclusivos do primeiro acesso e mostra campos de perfil completos
-  ['setupHowItWorks', 'setupAuthModeTabs', 'setupAgendaNotice', 'setupDemoBtn'].forEach(function(elId){
+  ['setupHowItWorks', 'setupDemoHighlightCard', 'setupAuthModeTabs', 'setupAgendaNotice', 'setupDemoBtn'].forEach(function(elId){
     var el = document.getElementById(elId);
     if(el) el.classList.add('hidden');
   });
@@ -12855,6 +13044,7 @@ async function init(){
     document.getElementById('mainScreen').classList.remove('hidden');
     document.getElementById('fab').classList.remove('hidden');
     document.getElementById('providerNameDisplay').textContent = config.providerName || 'Atendimentos';
+    updateDemoModeBanner();
     updateMonthLabel();
     switchMainTab(savedTab);
     await loadData();
