@@ -1756,6 +1756,8 @@ describe('Pagamentos em Bloco na Aba Financeiro (mesmo paciente, parcial ou múl
     assert.ok(html.includes('Selecionar todas de '), 'atalho no modal individual para pagar todas do mesmo paciente');
     assert.ok(html.includes('Selecionar mais sessões / pacientes'), 'atalho no modal individual para selecionar múltiplos pacientes/sessões');
     assert.ok(html.includes('id="batchScopeMonth"') && html.includes('id="batchScopeAll"'), 'alternância entre mês atual e todos pendentes');
+    assert.ok(html.includes('.modal label.batch-pay-group-head') && html.includes('.modal label.batch-pay-item'), 'CSS vence especificidade de .modal label');
+    assert.ok(html.includes('flex-shrink: 0;'), 'grupos de paciente não encolhem nem sobrepõem dentro da lista rolável');
   });
 
   test('backend Code.gs e Modo Demonstração suportam update_status_batch', () => {
