@@ -1756,6 +1756,7 @@ describe('Pagamentos em Bloco na Aba Financeiro (mesmo paciente, parcial ou múl
     assert.ok(html.includes('Selecionar todas de '), 'atalho no modal individual para pagar todas do mesmo paciente');
     assert.ok(html.includes('Selecionar mais sessões / pacientes'), 'atalho no modal individual para selecionar múltiplos pacientes/sessões');
     assert.ok(html.includes('id="batchScopeMonth"') && html.includes('id="batchScopeAll"'), 'alternância entre mês atual e todos pendentes');
+    assert.ok(html.includes('<select id="batchPayPatientFilter"'), 'filtro de paciente no modal é uma lista suspensa');
     assert.ok(html.includes('.modal label.batch-pay-group-head') && html.includes('.modal label.batch-pay-item'), 'CSS vence especificidade de .modal label');
     assert.ok(html.includes('flex-shrink: 0;'), 'grupos de paciente não encolhem nem sobrepõem dentro da lista rolável');
   });
@@ -1821,6 +1822,11 @@ describe('Pagamentos em Bloco na Aba Financeiro (mesmo paciente, parcial ou múl
 
     sandbox.toggleBatchPayAll(true);
     assert.deepEqual(Array.from(sandbox.getSelectedBatchPayEntries(), e => e.id).sort(), ['m1', 'v1', 'v2']);
+
+    sandbox.setBatchPayPatientFilter('maria');
+    assert.deepEqual(Array.from(sandbox.getVisibleBatchPayGroups(), g => g.nome), ['Maria']);
+    sandbox.setBatchPayPatientFilter('');
+    assert.equal(sandbox.getVisibleBatchPayGroups().length, 2);
   });
 
   test('submitBatchPayment faz fallback automático para update_status individual quando backend não reconhece update_status_batch', async () => {

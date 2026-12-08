@@ -1423,14 +1423,14 @@
     margin-bottom: 10px;
     flex-wrap: wrap;
   }
-  .modal .batch-pay-toolbar input#batchPaySearch {
+  .modal .batch-pay-toolbar select#batchPayPatientFilter {
     flex: 1;
-    min-width: 140px;
+    min-width: 150px;
     margin: 0;
     height: 36px;
     min-height: 36px;
     font-size: 12.5px;
-    padding: 6px 10px;
+    padding: 0 28px 0 10px;
   }
   .batch-pay-list {
     display: block;
@@ -7671,7 +7671,7 @@ function groupPendingEntriesByPatient(pendingList){
 var _batchPayState = {
   scope: 'month',
   selectedIds: {},
-  search: '',
+  patientKeyFilter: '',
   returnToContext: ''
 };
 
@@ -7714,7 +7714,7 @@ function openBatchPaymentModal(opts){
   _batchPayState = {
     scope: initialScope,
     selectedIds: selectedMap,
-    search: '',
+    patientKeyFilter: '',
     returnToContext: opts.returnToContext || ''
   };
 
@@ -7734,7 +7734,9 @@ function openBatchPaymentModal(opts){
       '</div>' +
 
       '<div class="batch-pay-toolbar">' +
-        '<input type="search" id="batchPaySearch" placeholder="Filtrar paciente..." oninput="setBatchPaySearch(this.value)">' +
+        '<select id="batchPayPatientFilter" aria-label="Filtrar paciente" onchange="setBatchPayPatientFilter(this.value)">' +
+          '<option value="">Todos os pacientes</option>' +
+        '</select>' +
         '<button type="button" class="btn small ghost" onclick="toggleBatchPayAll(true)">Selecionar todos</button>' +
         '<button type="button" class="btn small ghost" onclick="toggleBatchPayAll(false)">Limpar</button>' +
       '</div>' +
@@ -7753,7 +7755,26 @@ function openBatchPaymentModal(opts){
     '</div>' +
   '</div>';
   openModal(html);
+  populateBatchPayPatientFilter();
   renderBatchPaymentGroups();
+}
+
+function populateBatchPayPatientFilter(){
+  var sel = document.getElementById('batchPayPatientFilter');
+  if(!sel) return;
+  var groups = groupPendingEntriesByPatient(getBatchPendingEntries(_batchPayState.scope));
+  var currentVal = _batchPayState.patientKeyFilter || '';
+  var exists = groups.some(function(g){ return g.key === currentVal; });
+  if(!exists){
+    currentVal = '';
+    _batchPayState.patientKeyFilter = '';
+  }
+  sel.innerHTML = '<option value="">Todos os pacientes (' + groups.length + ')</option>' +
+    groups.map(function(g){
+      var label = g.nome + ' (' + g.itens.length + ')';
+      return '<option value="' + escapeHtml(g.key) + '"' + (g.key === currentVal ? ' selected' : '') + '>' + escapeHtml(label) + '</option>';
+    }).join('');
+  sel.value = currentVal;
 }
 
 function setBatchPayScope(scope){
@@ -7762,21 +7783,22 @@ function setBatchPayScope(scope){
   var bA = document.getElementById('batchScopeAll');
   if(bM) bM.classList.toggle('active', scope === 'month');
   if(bA) bA.classList.toggle('active', scope === 'all');
+  populateBatchPayPatientFilter();
   renderBatchPaymentGroups();
 }
 
-function setBatchPaySearch(val){
-  _batchPayState.search = String(val || '').trim().toLowerCase();
+function setBatchPayPatientFilter(val){
+  _batchPayState.patientKeyFilter = String(val || '');
   renderBatchPaymentGroups();
 }
 
 function getVisibleBatchPayGroups(){
   var pending = getBatchPendingEntries(_batchPayState.scope);
   var groups = groupPendingEntriesByPatient(pending);
-  var q = _batchPayState.search;
-  if(q){
+  var fk = _batchPayState.patientKeyFilter;
+  if(fk){
     groups = groups.filter(function(g){
-      return g.nome.toLowerCase().indexOf(q) > -1;
+      return g.key === fk;
     });
   }
   return groups;
@@ -7791,7 +7813,7 @@ function renderBatchPaymentGroups(){
 
   if(groups.length === 0){
     container.innerHTML = '<div style="text-align:center;padding:18px 10px;color:var(--ink-soft);font-size:12.5px;">' +
-      (_batchPayState.search ? 'Nenhum paciente encontrado para este filtro.' : 'Nenhum pagamento pendente neste período. 🍃') +
+      (_batchPayState.patientKeyFilter ? 'Nenhum pagamento pendente para este paciente neste período.' : 'Nenhum pagamento pendente neste período. 🍃') +
     '</div>';
     updateBatchPaymentSummary();
     return;
