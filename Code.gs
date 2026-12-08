@@ -700,6 +700,41 @@ function updateRowObjectById_(sheet, id, fieldsObj) {
   return null;
 }
 
+function updateRowsObjectByIds_(sheet, ids, fieldsObj) {
+  if (!Array.isArray(ids) || !ids.length || !fieldsObj || typeof fieldsObj !== 'object') return [];
+  var idSet = {};
+  for (var k = 0; k < ids.length; k++) {
+    idSet[String(ids[k])] = true;
+  }
+  var data = sheet.getDataRange().getValues();
+  if (data.length < 2) return [];
+  var headers = data[0];
+  var colMap = {};
+  for (var c = 0; c < headers.length; c++) {
+    colMap[headers[c]] = c;
+  }
+  var updatedIds = [];
+  for (var i = 1; i < data.length; i++) {
+    var rowId = String(data[i][0]);
+    if (!idSet[rowId]) continue;
+    var changed = false;
+    for (var key in fieldsObj) {
+      if (fieldsObj.hasOwnProperty(key)) {
+        var colIdx = colMap[key];
+        if (colIdx !== undefined && colIdx >= 0) {
+          data[i][colIdx] = fieldsObj[key];
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      sheet.getRange(i + 1, 1, 1, headers.length).setValues([data[i]]);
+    }
+    updatedIds.push(rowId);
+  }
+  return updatedIds;
+}
+
 function updateFieldById_(sheet, id, colName, value) {
   var data = sheet.getDataRange().getValues();
   var headers = data[0];
@@ -1512,6 +1547,15 @@ function doPost(e) {
         Status: body.status,
         DataPagamento: body.paymentDate || ''
       });
+
+    } else if (body.action === 'update_status_batch') {
+      var batchIds = Array.isArray(body.ids) ? body.ids : [];
+      var updatedBatchIds = updateRowsObjectByIds_(getAtendSheet_(), batchIds, {
+        Status: body.status,
+        DataPagamento: body.paymentDate || ''
+      });
+      result.updatedIds = updatedBatchIds;
+      result.updatedCount = updatedBatchIds.length;
 
     } else if (body.action === 'update') {
       var atendFields = {};

@@ -1376,6 +1376,186 @@
     transform: scale(0.98);
   }
 
+  /* Pagamentos em bloco (lote por paciente / múltiplos pacientes) */
+  .chip-btn.chip-btn-pay {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: #ffffff;
+    border-color: #059669;
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+  }
+  .chip-btn.chip-btn-pay .ic {
+    stroke: #ffffff;
+  }
+  .fin-batch-bar {
+    margin: 0 0 10px;
+  }
+  .fin-batch-bar .btn-pill {
+    height: 40px;
+    min-height: 40px;
+  }
+  .batch-pay-scope {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .batch-pay-scope-btn {
+    border: 1px solid var(--line-strong, #d8cbbf);
+    background: var(--surface);
+    color: var(--ink-soft);
+    border-radius: 999px;
+    padding: 7px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: 'Inter', sans-serif;
+  }
+  .batch-pay-scope-btn.active {
+    background: var(--primary-soft);
+    color: var(--primary-deep);
+    border-color: var(--primary);
+    font-weight: 700;
+  }
+  .batch-pay-toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .batch-pay-toolbar input[type="search"] {
+    flex: 1;
+    min-width: 140px;
+    margin: 0;
+    height: 36px;
+    min-height: 36px;
+    font-size: 12.5px;
+    padding: 6px 10px;
+  }
+  .batch-pay-list {
+    max-height: 42vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-right: 2px;
+  }
+  .batch-pay-group {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .batch-pay-group-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    user-select: none;
+  }
+  .batch-pay-group-head input[type="checkbox"],
+  .batch-pay-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    margin: 0;
+    accent-color: #059669;
+    cursor: pointer;
+  }
+  .batch-pay-group-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .batch-pay-group-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .batch-pay-group-sub {
+    font-size: 11px;
+    color: var(--ink-soft);
+    margin-top: 1px;
+  }
+  .batch-pay-group-total {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent-ink);
+    white-space: nowrap;
+  }
+  .batch-pay-items {
+    display: flex;
+    flex-direction: column;
+  }
+  .batch-pay-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 11px 8px 26px;
+    border-bottom: 1px dashed var(--line);
+    cursor: pointer;
+    font-size: 12.5px;
+    transition: background .12s ease;
+  }
+  .batch-pay-item:last-child {
+    border-bottom: none;
+  }
+  .batch-pay-item.selected {
+    background: rgba(16, 185, 129, 0.08);
+  }
+  .batch-pay-item-date {
+    flex: 1;
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .batch-pay-item-val {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+  .batch-pay-summary {
+    background: var(--success-soft);
+    border: 1px solid var(--success-line);
+    border-radius: var(--radius-xs);
+    padding: 9px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 12.5px;
+    color: var(--success-ink);
+  }
+  .batch-pay-summary strong {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13.5px;
+  }
+  .pay-modal-batch-box {
+    background: var(--bg);
+    border: 1px dashed var(--line-strong, #d8cbbf);
+    border-radius: var(--radius-sm);
+    padding: 10px;
+    margin: 0 0 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pay-modal-batch-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--primary-deep);
+    margin-bottom: 2px;
+  }
+
 </style>
 </head>
 <body>
@@ -1928,6 +2108,7 @@
       </div>
 
       <div class="action-bar">
+        <button id="btnBatchPayAction" class="chip-btn chip-btn-pay" onclick="openBatchPaymentModal()" title="Registrar pagamentos em bloco (vários pacientes ou várias sessões)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Pagamentos em bloco</button>
         <button class="chip-btn" onclick="openReports()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4"/><path d="M4 20h16"/><rect x="7" y="11" width="3" height="6"/><rect x="12.5" y="7" width="3" height="10"/><rect x="18" y="13" width="3" height="4"/></svg> Relatórios</button>
         <button class="chip-btn" onclick="openMonthlyReceipt()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/></svg> Comprovantes</button>
         <button class="chip-btn" onclick="openPriceAdjustModal()" title="Calcular reajuste da sessão (inflação + 2,5%)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg> Reajuste</button>
@@ -1939,6 +2120,8 @@
           <option value="">Todos os pacientes</option>
         </select>
       </div>
+
+      <div id="finBatchPayBar" class="fin-batch-bar hidden"></div>
 
       <div class="card" style="padding:6px 16px;">
         <div id="entryList"></div>
@@ -2872,10 +3055,24 @@ function handleDemoPostAction(payload){
     var eIdx = entries.findIndex(function(x){ return x.id === payload.id; });
     if(eIdx >= 0){
       entries[eIdx].status = payload.status || 'Recebido';
-      if(payload.paymentDate) entries[eIdx].paymentDate = payload.paymentDate;
+      if(payload.paymentDate !== undefined) entries[eIdx].paymentDate = payload.paymentDate;
       try { localStorage.setItem('ff_demo_entries', JSON.stringify(entries)); } catch(e){}
     }
     return { success: true, handled: true };
+  } else if(act === 'update_status_batch'){
+    var bIds = Array.isArray(payload.ids) ? payload.ids : [];
+    var bSet = {};
+    bIds.forEach(function(id){ bSet[String(id)] = true; });
+    var updatedIds = [];
+    entries.forEach(function(item){
+      if(bSet[String(item.id)]){
+        item.status = payload.status || 'Pago';
+        if(payload.paymentDate !== undefined) item.paymentDate = payload.paymentDate;
+        updatedIds.push(item.id);
+      }
+    });
+    try { localStorage.setItem('ff_demo_entries', JSON.stringify(entries)); } catch(e){}
+    return { success: true, handled: true, updatedIds: updatedIds, updatedCount: updatedIds.length };
   } else if(act === 'delete' || act === 'delete_entry'){
     var eIdx = entries.findIndex(function(x){ return x.id === payload.id; });
     if(eIdx >= 0) entries.splice(eIdx, 1);
@@ -6656,6 +6853,7 @@ function renderList(){
   if(elPossSub) elPossSub.textContent = (list.length + schedList.length) + ' sessões (Real + Previsto)';
 
   updateEyeButtonUI();
+  updateFinBatchPayBar(list);
 
   if(list.length === 0 && schedList.length === 0){
     container.innerHTML = '';
@@ -7385,6 +7583,388 @@ async function deleteEntry(id, returnContext){
   }
 }
 
+function updateFinBatchPayBar(monthList){
+  var bar = document.getElementById('finBatchPayBar');
+  if(!bar) return;
+  var pending = (monthList || []).filter(function(e){
+    return e && e.status !== 'Pago' && (parseFloat(e.valor) || 0) > 0 && !isDuplicateEntry(e);
+  });
+  if(pending.length < 2){
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  var totalPend = 0;
+  pending.forEach(function(e){ totalPend += parseFloat(e.valor) || 0; });
+  var hidden = isFinancialsHidden();
+  var valTxt = hidden ? 'R$ •••' : formatMoney(totalPend);
+  var pFilter = document.getElementById('patientFilter') ? document.getElementById('patientFilter').value : '';
+  if(pFilter){
+    var patKey = entryPatientKey(pending[0]);
+    var patName = getEntryDisplayName(pending[0]);
+    bar.innerHTML = '<button class="btn-pill primary-green" id="finBatchPayBtn" data-patient-key="' + escapeHtml(patKey) + '" onclick="openBatchPaymentModal({ scope:\'month\', preselectPatientKey:this.dataset.patientKey })">' +
+      '💰 Pagar em bloco · ' + escapeHtml(patName) + ' (' + pending.length + ' pendentes · ' + valTxt + ')' +
+    '</button>';
+  } else {
+    bar.innerHTML = '<button class="btn-pill primary-green" id="finBatchPayBtn" onclick="openBatchPaymentModal({ scope:\'month\' })">' +
+      '💰 Registrar pagamentos em bloco (' + pending.length + ' pendentes · ' + valTxt + ')' +
+    '</button>';
+  }
+  bar.classList.remove('hidden');
+}
+
+function getBatchPendingEntries(scope){
+  rebuildFinancialDupIndex();
+  var y = currentMonth.getFullYear(), m = currentMonth.getMonth();
+  return entries.filter(function(e){
+    if(!e) return false;
+    if(String(e.status) === 'Pago') return false;
+    if((parseFloat(e.valor) || 0) <= 0) return false;
+    if(typeof isDuplicateEntry === 'function' && isDuplicateEntry(e)) return false;
+    if(scope === 'month'){
+      var d = new Date(e.data + 'T00:00:00');
+      if(isNaN(d.getTime())) return false;
+      return d.getFullYear() === y && d.getMonth() === m;
+    }
+    return true;
+  });
+}
+
+function groupPendingEntriesByPatient(pendingList){
+  var byKey = {}, keys = [];
+  (pendingList || []).forEach(function(e){
+    var k = entryPatientKey(e);
+    if(!byKey[k]){
+      byKey[k] = { key: k, nome: getEntryDisplayName(e), total: 0, itens: [] };
+      keys.push(k);
+    }
+    byKey[k].total += parseFloat(e.valor) || 0;
+    byKey[k].itens.push(e);
+  });
+  return keys.map(function(k){
+    byKey[k].itens.sort(function(a, b){
+      var cmp = String(a.data || '').localeCompare(String(b.data || ''));
+      return cmp !== 0 ? cmp : String(a.hora || '').localeCompare(String(b.hora || ''));
+    });
+    return byKey[k];
+  }).sort(function(a, b){
+    return a.nome.localeCompare(b.nome, 'pt-BR');
+  });
+}
+
+var _batchPayState = {
+  scope: 'month',
+  selectedIds: {},
+  search: '',
+  returnToContext: ''
+};
+
+function openBatchPaymentModal(opts){
+  opts = opts || {};
+  var monthPending = getBatchPendingEntries('month');
+  var allPending = getBatchPendingEntries('all');
+  if(allPending.length === 0){
+    showToast('Não há pagamentos pendentes para registrar.', 'info');
+    return;
+  }
+
+  var initialScope = opts.scope || (monthPending.length > 0 ? 'month' : 'all');
+  if(initialScope === 'month' && monthPending.length === 0 && allPending.length > 0){
+    initialScope = 'all';
+  }
+  var initialList = initialScope === 'month' ? monthPending : allPending;
+
+  var selectedMap = {};
+  if(opts.preselectAll){
+    initialList.forEach(function(e){ selectedMap[e.id] = true; });
+  } else if(opts.preselectPatientKey){
+    initialList.forEach(function(e){
+      if(entryPatientKey(e) === opts.preselectPatientKey) selectedMap[e.id] = true;
+    });
+    if(opts.preselectEntryId) selectedMap[opts.preselectEntryId] = true;
+  } else if(opts.preselectEntryId){
+    selectedMap[opts.preselectEntryId] = true;
+  } else {
+    var pFilter = document.getElementById('patientFilter') ? document.getElementById('patientFilter').value : '';
+    if(pFilter){
+      var pFilterObj = patients.find(function(x){ return x.id === pFilter; }) || findPatientByName(pFilter);
+      initialList.forEach(function(e){
+        var match = pFilterObj ? entryMatchesPatient(e, pFilterObj) : (e.nome === pFilter);
+        if(match) selectedMap[e.id] = true;
+      });
+    }
+  }
+
+  _batchPayState = {
+    scope: initialScope,
+    selectedIds: selectedMap,
+    search: '',
+    returnToContext: opts.returnToContext || ''
+  };
+
+  var cancelAction = _batchPayState.returnToContext
+    ? 'returnFromEntryModal(\'' + escapeHtml(_batchPayState.returnToContext) + '\')'
+    : 'closeModal()';
+
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal">' +
+      '<div class="grabber"></div>' +
+      '<h2>Registrar pagamentos em bloco</h2>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 10px;">Marque pacientes inteiros ou escolha sessões específicas (pagamento total ou parcial).</p>' +
+
+      '<div class="batch-pay-scope">' +
+        '<button type="button" id="batchScopeMonth" class="batch-pay-scope-btn ' + (initialScope === 'month' ? 'active' : '') + '" onclick="setBatchPayScope(\'month\')">📅 ' + escapeHtml(monthLabelCap(currentMonth)) + ' (' + monthPending.length + ')</button>' +
+        '<button type="button" id="batchScopeAll" class="batch-pay-scope-btn ' + (initialScope === 'all' ? 'active' : '') + '" onclick="setBatchPayScope(\'all\')">📋 Todos pendentes (' + allPending.length + ')</button>' +
+      '</div>' +
+
+      '<div class="batch-pay-toolbar">' +
+        '<input type="search" id="batchPaySearch" placeholder="Filtrar paciente..." oninput="setBatchPaySearch(this.value)">' +
+        '<button type="button" class="btn small ghost" onclick="toggleBatchPayAll(true)">Selecionar todos</button>' +
+        '<button type="button" class="btn small ghost" onclick="toggleBatchPayAll(false)">Limpar</button>' +
+      '</div>' +
+
+      '<div id="batchPayGroupsContainer" class="batch-pay-list"></div>' +
+
+      '<div id="batchPaySummaryBox" class="batch-pay-summary"></div>' +
+
+      '<label>Data do pagamento (aplicada ao bloco)</label>' +
+      '<input id="batchPayDate" type="date" value="' + isoDate(new Date()) + '">' +
+
+      '<div class="btn-row">' +
+        '<button type="button" class="btn ghost" onclick="' + cancelAction + '">Cancelar</button>' +
+        '<button type="button" id="btnConfirmBatchPay" class="btn primary" style="flex:1;" onclick="submitBatchPayment()">Confirmar pagamentos</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+  renderBatchPaymentGroups();
+}
+
+function setBatchPayScope(scope){
+  _batchPayState.scope = scope;
+  var bM = document.getElementById('batchScopeMonth');
+  var bA = document.getElementById('batchScopeAll');
+  if(bM) bM.classList.toggle('active', scope === 'month');
+  if(bA) bA.classList.toggle('active', scope === 'all');
+  renderBatchPaymentGroups();
+}
+
+function setBatchPaySearch(val){
+  _batchPayState.search = String(val || '').trim().toLowerCase();
+  renderBatchPaymentGroups();
+}
+
+function getVisibleBatchPayGroups(){
+  var pending = getBatchPendingEntries(_batchPayState.scope);
+  var groups = groupPendingEntriesByPatient(pending);
+  var q = _batchPayState.search;
+  if(q){
+    groups = groups.filter(function(g){
+      return g.nome.toLowerCase().indexOf(q) > -1;
+    });
+  }
+  return groups;
+}
+
+function renderBatchPaymentGroups(){
+  var container = document.getElementById('batchPayGroupsContainer');
+  if(!container) return;
+  var groups = getVisibleBatchPayGroups();
+  var hidden = isFinancialsHidden();
+  var money = function(v){ return hidden ? 'R$ •••' : formatMoney(v); };
+
+  if(groups.length === 0){
+    container.innerHTML = '<div style="text-align:center;padding:18px 10px;color:var(--ink-soft);font-size:12.5px;">' +
+      (_batchPayState.search ? 'Nenhum paciente encontrado para este filtro.' : 'Nenhum pagamento pendente neste período. 🍃') +
+    '</div>';
+    updateBatchPaymentSummary();
+    return;
+  }
+
+  container.innerHTML = groups.map(function(g){
+    var selCount = 0;
+    var selSum = 0;
+    g.itens.forEach(function(e){
+      if(_batchPayState.selectedIds[e.id]){
+        selCount++;
+        selSum += parseFloat(e.valor) || 0;
+      }
+    });
+    var allChecked = selCount === g.itens.length && g.itens.length > 0;
+    var partial = selCount > 0 && selCount < g.itens.length;
+    var subTxt = selCount > 0
+      ? (selCount + ' de ' + g.itens.length + (g.itens.length === 1 ? ' sessão selecionada' : ' selecionadas') + (partial ? ' (parcial)' : ' (todas)'))
+      : (g.itens.length + (g.itens.length === 1 ? ' sessão pendente' : ' sessões pendentes'));
+
+    var itemsHtml = g.itens.map(function(e){
+      var isSel = Boolean(_batchPayState.selectedIds[e.id]);
+      return '<label class="batch-pay-item' + (isSel ? ' selected' : '') + '">' +
+        '<input type="checkbox" class="batch-pay-entry-chk" data-patient-key="' + escapeHtml(g.key) + '" value="' + escapeHtml(e.id) + '" ' + (isSel ? 'checked' : '') + ' onchange="toggleBatchPayEntry(this.value, this.checked)">' +
+        '<span class="batch-pay-item-date">' + formatDateBR(e.data) + (e.hora ? ' &middot; ' + escapeHtml(e.hora) : '') + '</span>' +
+        '<span class="batch-pay-item-val">' + money(e.valor) + '</span>' +
+      '</label>';
+    }).join('');
+
+    return '<div class="batch-pay-group">' +
+      '<label class="batch-pay-group-head">' +
+        '<input type="checkbox" class="batch-pay-patient-chk" data-patient-key="' + escapeHtml(g.key) + '" ' + (allChecked ? 'checked' : '') + ' onchange="toggleBatchPayPatient(this.dataset.patientKey, this.checked)">' +
+        '<div class="batch-pay-group-info">' +
+          '<div class="batch-pay-group-name">' + escapeHtml(g.nome) + '</div>' +
+          '<div class="batch-pay-group-sub">' + subTxt + '</div>' +
+        '</div>' +
+        '<div class="batch-pay-group-total">' + (selCount > 0 ? money(selSum) : money(g.total)) + '</div>' +
+      '</label>' +
+      '<div class="batch-pay-items">' + itemsHtml + '</div>' +
+    '</div>';
+  }).join('');
+
+  var patChks = container.querySelectorAll('.batch-pay-patient-chk');
+  patChks.forEach(function(chk){
+    var pKey = chk.getAttribute('data-patient-key');
+    var grp = groups.find(function(x){ return x.key === pKey; });
+    if(!grp) return;
+    var c = grp.itens.filter(function(e){ return Boolean(_batchPayState.selectedIds[e.id]); }).length;
+    chk.indeterminate = c > 0 && c < grp.itens.length;
+  });
+
+  updateBatchPaymentSummary();
+}
+
+function toggleBatchPayPatient(patientKey, checked){
+  var pending = getBatchPendingEntries(_batchPayState.scope);
+  pending.forEach(function(e){
+    if(entryPatientKey(e) === patientKey){
+      if(checked) _batchPayState.selectedIds[e.id] = true;
+      else delete _batchPayState.selectedIds[e.id];
+    }
+  });
+  renderBatchPaymentGroups();
+}
+
+function toggleBatchPayEntry(entryId, checked){
+  if(checked) _batchPayState.selectedIds[entryId] = true;
+  else delete _batchPayState.selectedIds[entryId];
+  renderBatchPaymentGroups();
+}
+
+function toggleBatchPayAll(checked){
+  var groups = getVisibleBatchPayGroups();
+  groups.forEach(function(g){
+    g.itens.forEach(function(e){
+      if(checked) _batchPayState.selectedIds[e.id] = true;
+      else delete _batchPayState.selectedIds[e.id];
+    });
+  });
+  renderBatchPaymentGroups();
+}
+
+function getSelectedBatchPayEntries(){
+  var pending = getBatchPendingEntries(_batchPayState.scope);
+  return pending.filter(function(e){ return Boolean(_batchPayState.selectedIds[e.id]); });
+}
+
+function updateBatchPaymentSummary(){
+  var box = document.getElementById('batchPaySummaryBox');
+  var btn = document.getElementById('btnConfirmBatchPay');
+  var sel = getSelectedBatchPayEntries();
+  var patSet = {};
+  var sum = 0;
+  sel.forEach(function(e){
+    patSet[entryPatientKey(e)] = true;
+    sum += parseFloat(e.valor) || 0;
+  });
+  var patCount = Object.keys(patSet).length;
+  var hidden = isFinancialsHidden();
+  var moneyTxt = hidden ? 'R$ •••' : formatMoney(sum);
+
+  if(box){
+    if(sel.length === 0){
+      box.innerHTML = '<span>Nenhuma sessão selecionada</span><strong>' + moneyTxt + '</strong>';
+    } else {
+      box.innerHTML = '<span><b>' + sel.length + '</b> ' + (sel.length === 1 ? 'sessão' : 'sessões') + ' (' + patCount + ' ' + (patCount === 1 ? 'paciente' : 'pacientes') + ')</span><strong>' + moneyTxt + '</strong>';
+    }
+  }
+  if(btn){
+    btn.disabled = sel.length === 0;
+    btn.style.opacity = sel.length === 0 ? '0.55' : '1';
+    btn.textContent = sel.length === 0
+      ? 'Selecione sessões acima'
+      : (sel.length === 1 ? '✓ Confirmar 1 pagamento' : '✓ Confirmar ' + sel.length + ' pagamentos');
+  }
+}
+
+async function submitBatchPayment(){
+  var sel = getSelectedBatchPayEntries();
+  if(sel.length === 0){
+    showToast('Selecione pelo menos uma sessão para registrar o pagamento.', 'info');
+    return;
+  }
+  var payDateEl = document.getElementById('batchPayDate');
+  var payDate = (payDateEl && payDateEl.value) ? payDateEl.value : isoDate(new Date());
+  var ids = sel.map(function(e){ return e.id; });
+  var returnToContext = _batchPayState.returnToContext;
+
+  var prevById = {};
+  sel.forEach(function(e){
+    prevById[e.id] = { status: e.status, paymentDate: e.paymentDate };
+    e.status = 'Pago';
+    e.paymentDate = payDate;
+  });
+  returnFromEntryModal(returnToContext);
+  renderList();
+  showToast('Registrando ' + ids.length + (ids.length === 1 ? ' pagamento…' : ' pagamentos…'), 'info');
+
+  var batchHandled = false;
+  var failedIds = [];
+  try{
+    var resp = await postAction({ action: 'update_status_batch', ids: ids, status: 'Pago', paymentDate: payDate });
+    if(resp && resp.success !== false && resp.handled !== false){
+      batchHandled = true;
+    }
+  }catch(errBatch){
+    batchHandled = false;
+  }
+
+  if(!batchHandled){
+    for(var i = 0; i < ids.length; i++){
+      if(ids.length > 2){
+        showToast('Registrando pagamento ' + (i + 1) + ' de ' + ids.length + '…', 'info');
+      }
+      try{
+        await postAction({ action: 'update_status', id: ids[i], status: 'Pago', paymentDate: payDate });
+      }catch(errOne){
+        failedIds.push(ids[i]);
+      }
+    }
+  }
+
+  if(failedIds.length > 0){
+    failedIds.forEach(function(fid){
+      var target = entries.find(function(x){ return x.id === fid; });
+      if(target && prevById[fid]){
+        target.status = prevById[fid].status;
+        target.paymentDate = prevById[fid].paymentDate;
+      }
+    });
+  }
+
+  renderList();
+  if(returnToContext === 'reports' && document.getElementById('repBody')){
+    renderReportBody();
+  } else if(returnToContext && document.getElementById('pFinSessionsList')){
+    renderPatientFinancialDetails(returnToContext);
+  }
+
+  if(failedIds.length === 0){
+    showToast(ids.length === 1 ? 'Pagamento registrado.' : (ids.length + ' pagamentos registrados com sucesso.'), 'ok');
+  } else {
+    var okCount = ids.length - failedIds.length;
+    showError(okCount > 0
+      ? (okCount + ' de ' + ids.length + ' pagamentos gravados; ' + failedIds.length + ' falharam. Tente novamente.')
+      : 'Falha ao registrar os pagamentos na planilha.');
+  }
+}
+
 function openPaymentModal(id, returnToContext){
   var e = entries.find(function(x){ return x.id === id; });
   if(!e) return;
@@ -7393,13 +7973,39 @@ function openPaymentModal(id, returnToContext){
     showToast('Este lançamento está duplicado e fora dos totais. Use “Somar mesmo assim” antes de registrar o pagamento.', 'info');
     return;
   }
+  var patKey = entryPatientKey(e);
+  var patName = getEntryDisplayName(e);
+  var monthPending = getBatchPendingEntries('month');
+  var allPending = getBatchPendingEntries('all');
+  var samePatMonth = monthPending.filter(function(x){ return entryPatientKey(x) === patKey; });
+  var samePatAll = allPending.filter(function(x){ return entryPatientKey(x) === patKey; });
+  var samePatList = samePatMonth.length > 1 ? samePatMonth : samePatAll;
+  var samePatScope = samePatMonth.length > 1 ? 'month' : 'all';
+  var samePatTotal = 0;
+  samePatList.forEach(function(x){ samePatTotal += parseFloat(x.valor) || 0; });
+  var hidden = isFinancialsHidden();
+  var money = function(v){ return hidden ? 'R$ •••' : formatMoney(v); };
+
+  var batchShortcutsHtml = '';
+  if(samePatList.length > 1 || allPending.length > 1){
+    var retAttr = returnToContext ? (' data-return-context="' + escapeHtml(returnToContext) + '"') : '';
+    batchShortcutsHtml = '<div class="pay-modal-batch-box">' +
+      '<div class="pay-modal-batch-title">⚡ Registrar em bloco (várias sessões ou pacientes)</div>' +
+      (samePatList.length > 1
+        ? '<button type="button" class="btn-pill outline-highlight" style="height:35px;min-height:35px;font-size:12px;" data-patient-key="' + escapeHtml(patKey) + '"' + retAttr + ' onclick="openBatchPaymentModal({ scope:\'' + samePatScope + '\', preselectPatientKey:this.dataset.patientKey, returnToContext:this.dataset.returnContext || \'\' })">✓ Selecionar todas de ' + escapeHtml(patName) + ' (' + samePatList.length + ' · ' + money(samePatTotal) + ')</button>'
+        : '') +
+      '<button type="button" class="btn-pill outline" style="height:35px;min-height:35px;font-size:12px;" data-entry-id="' + escapeHtml(e.id) + '"' + retAttr + ' onclick="openBatchPaymentModal({ scope:\'' + (monthPending.length > 0 ? 'month' : 'all') + '\', preselectEntryId:this.dataset.entryId, returnToContext:this.dataset.returnContext || \'\' })">👥 Selecionar mais sessões / pacientes</button>' +
+    '</div>';
+  }
+
   var cancelAction = returnToContext ? 'returnFromEntryModal(\''+escapeHtml(returnToContext)+'\')' : 'closeModal()';
   var confirmAction = returnToContext ? 'submitPayment(\''+e.id+'\', \''+escapeHtml(returnToContext)+'\')' : 'submitPayment(\''+e.id+'\')';
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
       '<div class="grabber"></div>' +
       '<h2>Registrar pagamento</h2>' +
-      '<p style="font-size:13px;color:var(--ink-soft);margin:0 0 12px;">Sessão de <b>'+escapeHtml(getEntryDisplayName(e))+'</b> &middot; '+(isFinancialsHidden()?'R$ •••':formatMoney(e.valor))+'</p>' +
+      '<p style="font-size:13px;color:var(--ink-soft);margin:0 0 12px;">Sessão de <b>'+escapeHtml(patName)+'</b> &middot; '+formatDateBR(e.data)+' &middot; '+money(e.valor)+'</p>' +
+      batchShortcutsHtml +
       '<label>Data do pagamento</label>' +
       '<input id="payDate" type="date" value="'+isoDate(new Date())+'">' +
       '<div class="btn-row">' +

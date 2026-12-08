@@ -1,7 +1,21 @@
 # Memória de Atualizações — FisioFlow (`fisioflow`)
 
-Data da consolidação: `10/11/2026`  
-Versão do Service Worker: `fisioflow-v50` (`sw.js`)
+Data da consolidação: `08/12/2026`  
+Versão do Service Worker: `fisioflow-v55` (`sw.js`)
+
+---
+
+## 30. Registro de Pagamentos em Bloco na Aba Financeiro (`v55`)
+- **Múltiplos pontos de entrada na aba Financeiro:**
+  - Botão em destaque `Pagamentos em bloco` na barra de ações da aba Financeiro (`#btnBatchPayAction`).
+  - Barra contextual acima da lista (`#finBatchPayBar`): quando há filtro de paciente ativo, oferece `Pagar em bloco · [Paciente] (N pendentes · R$ X)` já com todas as sessões do paciente pré-selecionadas; quando em "Todos os pacientes", abre a seleção geral.
+  - Atalhos dentro do modal individual `Registrar pagamento`: `Selecionar todas de [Paciente]` e `Selecionar mais sessões / pacientes`.
+- **Flexibilidade total no modal em bloco (`openBatchPaymentModal`):**
+  - Agrupamento por paciente com checkbox mestre (suporte a estado parcial `indeterminate`) e checkboxes individuais por sessão — suportando pagamento total de um paciente, parcial de um paciente ou combinado de diversos pacientes.
+  - Alternância entre `Mês atual` e `Todos pendentes`, filtro rápido por nome, `Selecionar todos` / `Limpar`, resumo dinâmico com respeito ao modo privacidade e data única aplicada ao bloco.
+- **Backend + Modo Demonstração + Fallback:**
+  - Nova ação `update_status_batch` em `Code.gs` (`updateRowsObjectByIds_`) e em `handleDemoPostAction`, com fallback automático para `update_status` individual.
+- **Service Worker & Testes:** `fisioflow-v55`, 100% dos testes automatizados aprovados.
 
 ---
 

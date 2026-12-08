@@ -1743,3 +1743,121 @@ describe('computeAdjustedPrice (reajuste inflação + 2,5%)', () => {
     assert.equal(computeAdjustedPrice(100, 0, 5).arredondado, 105);
   });
 });
+
+
+describe('Pagamentos em Bloco na Aba Financeiro (mesmo paciente, parcial ou múltiplos pacientes)', () => {
+  const vm = require('node:vm');
+  const codeGs = fs.readFileSync(path.join(__dirname, '../Code.gs'), 'utf-8');
+
+  test('UI da aba Financeiro e modal Registrar pagamento expõem botões de pagamento em bloco', () => {
+    assert.ok(html.includes('id="btnBatchPayAction"'), 'botão Pagamentos em bloco na barra de ações');
+    assert.ok(html.includes('id="finBatchPayBar"'), 'barra contextual de pagamento em bloco acima da lista');
+    assert.ok(html.includes('function openBatchPaymentModal('), 'função openBatchPaymentModal presente');
+    assert.ok(html.includes('Selecionar todas de '), 'atalho no modal individual para pagar todas do mesmo paciente');
+    assert.ok(html.includes('Selecionar mais sessões / pacientes'), 'atalho no modal individual para selecionar múltiplos pacientes/sessões');
+    assert.ok(html.includes('id="batchScopeMonth"') && html.includes('id="batchScopeAll"'), 'alternância entre mês atual e todos pendentes');
+  });
+
+  test('backend Code.gs e Modo Demonstração suportam update_status_batch', () => {
+    assert.ok(codeGs.includes("body.action === 'update_status_batch'"), 'Code.gs trata update_status_batch');
+    assert.ok(codeGs.includes('function updateRowsObjectByIds_('), 'helper updateRowsObjectByIds_ presente');
+    assert.ok(html.includes("act === 'update_status_batch'"), 'handleDemoPostAction trata update_status_batch');
+  });
+
+  test('agrupa pendentes por paciente ignorando pagos e duplicados e permite seleção total, parcial e multi-paciente', () => {
+    const startIdx = html.indexOf('function getBatchPendingEntries(scope)');
+    const endIdx = html.indexOf('async function submitBatchPayment()');
+    assert.ok(startIdx > 0 && endIdx > startIdx, 'bloco de funções de pagamento em bloco localizado');
+    const sliceCode = html.slice(startIdx, endIdx);
+
+    const sandbox = {
+      currentMonth: new Date(2026, 10, 1), // Novembro/2026
+      entries: [
+        { id: 'v1', nome: 'Vinícius', data: '2026-11-27', hora: '07:00', valor: 90, status: 'Pendente' },
+        { id: 'v2', nome: 'Vinícius', data: '2026-11-24', hora: '07:00', valor: 90, status: 'Pendente' },
+        { id: 'v3', nome: 'Vinícius', data: '2026-10-30', hora: '07:00', valor: 90, status: 'Pendente' },
+        { id: 'v4', nome: 'Vinícius', data: '2026-11-20', hora: '07:00', valor: 90, status: 'Pago' },
+        { id: 'vDup', nome: 'Vinícius', data: '2026-11-24', hora: '07:00', valor: 90, status: 'Pendente' },
+        { id: 'm1', nome: 'Maria', data: '2026-11-18', hora: '09:00', valor: 120, status: 'Pendente' }
+      ],
+      patients: [],
+      rebuildFinancialDupIndex: () => {},
+      isDuplicateEntry: (e) => e.id === 'vDup',
+      entryPatientKey: (e) => String(e.nome || '').toLowerCase(),
+      getEntryDisplayName: (e) => e.nome,
+      isFinancialsHidden: () => false,
+      formatMoney: (v) => 'R$ ' + Number(v).toFixed(2).replace('.', ','),
+      formatDateBR: (d) => d,
+      escapeHtml: (s) => String(s || ''),
+      document: { getElementById: () => null }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(sliceCode, sandbox);
+
+    const monthPend = sandbox.getBatchPendingEntries('month');
+    assert.deepEqual(Array.from(monthPend, e => e.id).sort(), ['m1', 'v1', 'v2']);
+
+    const allPend = sandbox.getBatchPendingEntries('all');
+    assert.deepEqual(Array.from(allPend, e => e.id).sort(), ['m1', 'v1', 'v2', 'v3']);
+
+    const groups = sandbox.groupPendingEntriesByPatient(monthPend);
+    assert.equal(groups.length, 2);
+    assert.equal(groups[0].nome, 'Maria');
+    assert.equal(groups[1].nome, 'Vinícius');
+    assert.deepEqual(Array.from(groups[1].itens, e => e.id), ['v2', 'v1']);
+    assert.equal(groups[1].total, 180);
+
+    sandbox._batchPayState = { scope: 'month', selectedIds: {}, search: '', returnToContext: '' };
+    sandbox.toggleBatchPayPatient('vinícius', true);
+    assert.deepEqual(Array.from(sandbox.getSelectedBatchPayEntries(), e => e.id).sort(), ['v1', 'v2']);
+
+    sandbox.toggleBatchPayEntry('v1', false);
+    assert.deepEqual(Array.from(sandbox.getSelectedBatchPayEntries(), e => e.id), ['v2']);
+
+    sandbox.toggleBatchPayEntry('m1', true);
+    assert.deepEqual(Array.from(sandbox.getSelectedBatchPayEntries(), e => e.id).sort(), ['m1', 'v2']);
+
+    sandbox.toggleBatchPayAll(true);
+    assert.deepEqual(Array.from(sandbox.getSelectedBatchPayEntries(), e => e.id).sort(), ['m1', 'v1', 'v2']);
+  });
+
+  test('submitBatchPayment faz fallback automático para update_status individual quando backend não reconhece update_status_batch', async () => {
+    const startIdx = html.indexOf('async function submitBatchPayment()');
+    const endIdx = html.indexOf('function openPaymentModal(');
+    const fnCode = html.slice(startIdx, endIdx);
+
+    const calls = [];
+    const e1 = { id: 'e1', nome: 'Vinícius', valor: 90, status: 'Pendente', paymentDate: '' };
+    const e2 = { id: 'e2', nome: 'Maria', valor: 120, status: 'Pendente', paymentDate: '' };
+    const sandbox = {
+      entries: [e1, e2],
+      _batchPayState: { scope: 'month', selectedIds: { e1: true, e2: true }, search: '', returnToContext: '' },
+      getSelectedBatchPayEntries: () => [e1, e2],
+      isoDate: () => '2026-12-08',
+      returnFromEntryModal: () => {},
+      renderList: () => {},
+      showToast: () => {},
+      showError: () => {},
+      postAction: async (payload) => {
+        calls.push(payload);
+        if (payload.action === 'update_status_batch') {
+          throw new Error('Ação não reconhecida pelo script.');
+        }
+        return { success: true, handled: true };
+      },
+      document: { getElementById: (id) => (id === 'batchPayDate' ? { value: '2026-12-08' } : null) }
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(fnCode, sandbox);
+
+    await sandbox.submitBatchPayment();
+    assert.equal(calls[0].action, 'update_status_batch');
+    assert.equal(calls[1].action, 'update_status');
+    assert.equal(calls[1].id, 'e1');
+    assert.equal(calls[2].action, 'update_status');
+    assert.equal(calls[2].id, 'e2');
+    assert.equal(e1.status, 'Pago');
+    assert.equal(e2.status, 'Pago');
+    assert.equal(e1.paymentDate, '2026-12-08');
+  });
+});
