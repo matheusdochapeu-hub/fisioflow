@@ -1751,7 +1751,7 @@ describe('Pagamentos em Bloco na Aba Financeiro (mesmo paciente, parcial ou múl
 
   test('UI da aba Financeiro e modal Registrar pagamento expõem botões de pagamento em bloco', () => {
     assert.ok(html.includes('id="btnBatchPayAction"'), 'botão Pagamentos em bloco na barra de ações');
-    assert.ok(html.includes('id="finBatchPayBar"'), 'barra contextual de pagamento em bloco acima da lista');
+    assert.ok(!html.includes('id="finBatchPayBar"'), 'não duplica o botão de pagamentos em bloco abaixo do filtro');
     assert.ok(html.includes('function openBatchPaymentModal('), 'função openBatchPaymentModal presente');
     assert.ok(html.includes('Selecionar todas de '), 'atalho no modal individual para pagar todas do mesmo paciente');
     assert.ok(html.includes('Selecionar mais sessões / pacientes'), 'atalho no modal individual para selecionar múltiplos pacientes/sessões');

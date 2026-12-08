@@ -2137,8 +2137,6 @@
         </select>
       </div>
 
-      <div id="finBatchPayBar" class="fin-batch-bar hidden"></div>
-
       <div class="card" style="padding:6px 16px;">
         <div id="entryList"></div>
         <div id="emptyState" class="empty hidden"></div>
@@ -6869,7 +6867,6 @@ function renderList(){
   if(elPossSub) elPossSub.textContent = (list.length + schedList.length) + ' sessões (Real + Previsto)';
 
   updateEyeButtonUI();
-  updateFinBatchPayBar(list);
 
   if(list.length === 0 && schedList.length === 0){
     container.innerHTML = '';
