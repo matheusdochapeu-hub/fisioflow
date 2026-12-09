@@ -7520,7 +7520,6 @@ async function submitEditEntry(id, returnContext){
     linkedSc.hora = hora;
     linkedSc.valor = valor;
     saveLocalSchedules();
-    renderAgendaTab();
   }
 
   if(returnContext === 'reports'){
@@ -7528,6 +7527,7 @@ async function submitEditEntry(id, returnContext){
   }
   returnFromEntryModal(returnContext);
   renderList();
+  renderAgendaTab();
   showToast('Atendimento atualizado.', 'ok');
 
   try{
@@ -7562,10 +7562,10 @@ async function deleteEntry(id, returnContext){
     linkedSc.status = 'Agendado';
     linkedSc.atendimentoId = '';
     saveLocalSchedules();
-    renderAgendaTab();
   }
 
   renderList();
+  renderAgendaTab();
   if(returnContext === 'reports' && document.getElementById('repBody')){
     renderReportBody();
   } else if(returnContext && document.getElementById('pFinSessionsList')){
@@ -10713,6 +10713,43 @@ function setAgendaStatusFilter(st){
   renderAgendaTab();
 }
 
+function getEffectiveAgendaSchedules(){
+  if(typeof reconcileSchedulesWithEntries === 'function') reconcileSchedulesWithEntries();
+  if(typeof rebuildFinancialDupIndex === 'function') rebuildFinancialDupIndex();
+  var linkedEntryIds = {};
+  var realScheds = (schedules || []).slice();
+  realScheds.forEach(function(sc){
+    if(sc && sc.atendimentoId) linkedEntryIds[String(sc.atendimentoId)] = true;
+  });
+
+  var projected = [];
+  (entries || []).forEach(function(e){
+    if(!e || !e.id || !e.data) return;
+    if(linkedEntryIds[String(e.id)]) return;
+    if(typeof isDuplicateEntry === 'function' && isDuplicateEntry(e)) return;
+    var pObj = findPatientByName(e.nome);
+    projected.push({
+      id: '__entry__' + e.id,
+      _fromEntry: true,
+      _entryId: String(e.id),
+      atendimentoId: String(e.id),
+      pacienteId: pObj ? pObj.id : '',
+      pacienteNome: pObj ? getPatientLegalName(pObj) : (e.nome || ''),
+      data: String(e.data).slice(0, 10),
+      hora: e.hora || '',
+      duracaoMin: 50,
+      valor: parseValor(e.valor),
+      status: 'Realizado',
+      observacao: '',
+      calendarEventId: '',
+      calendarId: '',
+      criadoEm: ''
+    });
+  });
+
+  return realScheds.concat(projected);
+}
+
 function renderAgendaTab(){
   reconcileSchedulesWithEntries();
   updateGCalBannerUI();
@@ -10757,7 +10794,8 @@ function renderAgendaTab(){
     }
   });
 
-  var monthSchedules = schedules.filter(function(sc){
+  var allAgendaItems = getEffectiveAgendaSchedules();
+  var monthSchedules = allAgendaItems.filter(function(sc){
     if(!sc.data || sc.data.indexOf(ymPrefix) !== 0) return false;
     if(filterPid && sc.pacienteId !== filterPid) return false;
     return true;
@@ -10923,11 +10961,20 @@ function renderAgendaTab(){
 
     var syncBadge = sc.calendarEventId
       ? '<span class="gcal-sync-tag" title="Sincronizado com Google Agenda">📅 Google Agenda</span>'
-      : '';
+      : (sc._fromEntry
+          ? '<span class="gcal-sync-tag" style="background:var(--success-soft);color:var(--success-ink);border-color:var(--success-line);" title="Atendimento realizado lançado diretamente no Financeiro">💰 Financeiro</span>'
+          : '');
 
         var evoPatId = (pObj && pObj.id) ? pObj.id : (sc.pacienteId || '');
     var actionsHtml = '';
-    if(st === 'Agendado'){
+    if(sc._fromEntry){
+      actionsHtml = '<div class="sched-actions">' +
+        '<button class="btn small accent" style="padding:6px 11px;" onclick="openNewEvolution(\''+evoPatId+'\', \''+(sc.data||'')+'\', \''+(sc.hora||'')+'\')" title="Lançar evolução clínica deste atendimento">🩺 Evolução</button>' +
+        '<button class="btn small ghost" style="padding:6px 10px;" onclick="openEditEntry(\''+sc._entryId+'\')">✎ Editar</button>' +
+        '<button class="btn small ghost" style="padding:6px 10px;" onclick="generateReceipt(\''+sc._entryId+'\')">📄 Recibo</button>' +
+        '<button class="btn small danger" style="padding:6px 10px;" onclick="deleteEntry(\''+sc._entryId+'\')">🗑 Excluir</button>' +
+      '</div>';
+    } else if(st === 'Agendado'){
       actionsHtml = '<div class="sched-actions">' +
         '<button type="button" class="sched-btn-checkin" onclick="completeScheduleCheckin(\''+sc.id+'\')">✓ Fazer Check-in</button>' +
         '<div class="sched-actions-row">' +
