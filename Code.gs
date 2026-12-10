@@ -15,7 +15,9 @@ var PAC_HEADERS = [
   'ID', 'Nome', 'Telefone', 'ValorPadrao', 'FormaPagamento', 'CriadoEm',
   'Endereco', 'Bairro', 'Cidade', 'DataNascimento', 'Contato02',
   'Documento', 'TCLE', 'Contrato', 'FrequenciaSemanal',
-  'DiagClinico', 'DiagFuncional', 'Objetivos', 'Arquivado', 'Foto', 'NomeFantasia', 'OldNome'
+  'DiagClinico', 'DiagFuncional', 'Objetivos', 'Arquivado', 'Foto', 'NomeFantasia', 'OldNome',
+  'ReajusteData', 'ReajusteValor', 'ValorAnterior', 'ValorAnteriorAte',
+  'ResponsavelPagamento', 'ResponsavelCpf'
 ];
 var EVO_HEADERS = ['ID', 'PacienteID', 'PacienteNome', 'Data', 'Hora', 'PA', 'FC', 'EstadoClinico', 'Condutas', 'CriadoEm', 'SPO2', 'Observacoes'];
 var AGEND_HEADERS = [
@@ -589,7 +591,7 @@ function getTimeZone_() {
 function formatCellValue_(header, value) {
   if (Object.prototype.toString.call(value) === '[object Date]') {
     var tz = getTimeZone_();
-    if (header === 'Data' || header === 'DataPagamento' || header === 'DataNascimento') {
+    if (header === 'Data' || header === 'DataPagamento' || header === 'DataNascimento' || header === 'ReajusteData' || header === 'ValorAnteriorAte') {
       return Utilities.formatDate(value, tz, 'yyyy-MM-dd');
     }
     if (header === 'Hora') {
@@ -1599,7 +1601,13 @@ function doPost(e) {
         body.arquivado || 'Não',
         body.foto || '',
         body.nomeFantasia || '',
-        body.oldNome || ''
+        body.oldNome || '',
+        body.reajusteData || '',
+        body.reajusteValor || '',
+        body.valorAnterior || '',
+        body.valorAnteriorAte || '',
+        body.responsavelPagamento || '',
+        body.responsavelCpf || ''
       ]);
 
     } else if (body.action === 'update_patient') {
@@ -1637,7 +1645,13 @@ function doPost(e) {
         diagFuncional: 'DiagFuncional',
         objetivos: 'Objetivos',
         arquivado: 'Arquivado',
-        foto: 'Foto'
+        foto: 'Foto',
+        reajusteData: 'ReajusteData',
+        reajusteValor: 'ReajusteValor',
+        valorAnterior: 'ValorAnterior',
+        valorAnteriorAte: 'ValorAnteriorAte',
+        responsavelPagamento: 'ResponsavelPagamento',
+        responsavelCpf: 'ResponsavelCpf'
       };
       for (var fKey in pacMap) {
         if (body[fKey] !== undefined) {
@@ -1974,7 +1988,13 @@ function doPost(e) {
             p.arquivado || 'Não',
             p.foto || '',
             p.nomeFantasia || '',
-            p.oldNome || ''
+            p.oldNome || '',
+            p.reajusteData || '',
+            p.reajusteValor || '',
+            p.valorAnterior || '',
+            p.valorAnteriorAte || '',
+            p.responsavelPagamento || '',
+            p.responsavelCpf || ''
           ];
         });
         var sP = getPacSheet_();

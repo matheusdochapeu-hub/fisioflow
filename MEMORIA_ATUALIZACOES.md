@@ -1,7 +1,26 @@
 # Memória de Atualizações — FisioFlow (`fisioflow`)
 
-Data da consolidação: `08/12/2026`  
-Versão do Service Worker: `fisioflow-v55` (`sw.js`)
+Data da consolidação: `09/12/2026`  
+Versão do Service Worker: `fisioflow-v62` (`sw.js`)
+
+---
+
+## 32. Responsável pelo Pagamento (Pagador) na Ficha do Paciente (`v62`)
+- **Caixa de seleção expansível na Ficha do Paciente:** `Possui responsável pelo pagamento (pagador)` (`#pFormHasResponsavel`) abre/oculta a seção `#pFormResponsavelBox` com `Nome do responsável` (`#pFormRespNome`) e `CPF do responsável` (`#pFormRespCpf`).
+- **Persistência e PDF:** Salvo em `localStorage`, sincronizado nas novas colunas `ResponsavelPagamento` e `ResponsavelCpf` em `Code.gs` (`PAC_HEADERS`, `create_patient`, `update_patient`, `bulk_import`) e exibido no PDF da Ficha Cadastral quando preenchido.
+
+---
+
+## 31. Reajuste com Data de Início / Vigência Futura (`v61`)
+- **Botão e seletor de data no modal `Reajuste de Valor da Sessão`:**
+  - Adicionado botão `📅 Selecionar data` (`#adjDatePickerBtn` -> `openAdjDatePicker()`) integrado ao campo `<input type="date" id="adjEffectiveDate">` com aviso contextual em tempo real (`#adjDateHint`).
+  - Aceita datas futuras, data atual ou datas de referência anteriores.
+- **Vigência respeitada em todo o aplicativo (sem afetar atendimentos anteriores):**
+  - Quando a data escolhida é **futura**, `p.valorPadrao` (valor da sessão e aba **Pacientes**) **não** é alterado antecipadamente — o reajuste fica agendado (`reajusteData`, `reajusteValor`) com opção de cancelamento e só altera `valorPadrao` automaticamente na data de início (`applyDuePriceAdjustments()`).
+  - Atendimentos anteriores à data permanecem intactos; novos atendimentos, agendamentos (individuais e escala em lote), auto-check-in via Evoluções, previsões financeiras e `getScheduleEffectiveValor()` aplicam `getPatientValorForDate(p, data)` (respeitando também `valorAnterior` / `valorAnteriorAte` em lançamentos retroativos).
+- **Persistência em `Code.gs` + Local:**
+  - Adicionadas colunas `ReajusteData`, `ReajusteValor`, `ValorAnterior` e `ValorAnteriorAte` em `PAC_HEADERS`, `formatCellValue_`, `create_patient`, `update_patient` e `bulk_import`, com fallback local automático caso o Apps Script ainda não tenha sido reimplantado.
+- **Service Worker & Testes:** `fisioflow-v61`, todos os testes automatizados aprovados (`test/helpers.test.js` + `test/postaction.test.js`).
 
 ---
 

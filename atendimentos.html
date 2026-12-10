@@ -205,6 +205,17 @@
   .adj-input.adj-new-input{width:92px;text-align:right;}
   .adj-input.adj-new-input:disabled{opacity:.55;background:var(--bg);}
   .adj-row-btn{background:var(--primary-soft);border:1px solid var(--primary);color:var(--primary-deep);border-radius:8px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;}
+  .adj-date-card{margin:10px 0 8px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);}
+  .adj-date-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+  .adj-date-picker-wrap{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .adj-date-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--primary);background:var(--primary-soft);color:var(--primary-deep);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;width:auto;}
+  .adj-date-btn:active{transform:scale(.97);}
+  .adj-date-input{width:auto;min-width:142px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-family:'IBM Plex Mono',monospace;font-size:12.5px;background:var(--surface);color:var(--ink);}
+  .adj-date-hint{margin-top:6px;font-size:11.5px;line-height:1.4;color:var(--ink-soft);}
+  .adj-date-hint.future{color:var(--primary-deep);font-weight:600;}
+  .adj-sched-pill{display:inline-flex;align-items:center;gap:4px;margin-top:3px;padding:2px 6px;border-radius:999px;font-size:10px;font-weight:600;background:var(--accent-soft);color:var(--accent-ink);border:1px solid var(--accent-line);white-space:nowrap;}
+  .adj-sched-cancel{background:none;border:none;color:var(--danger);font-weight:700;cursor:pointer;padding:0 3px;font-size:11px;line-height:1;width:auto;}
+  .p-tag.reajuste{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-ink);}
 
 
 
@@ -2385,6 +2396,12 @@ function deduplicatePatientsList(list){
       if(!cur.bairro && p.bairro) cur.bairro = p.bairro;
       if((!cur.cidade || cur.cidade === DEFAULT_CITY_FALLBACK) && p.cidade) cur.cidade = p.cidade;
       if((cur.valorPadrao === '' || cur.valorPadrao === undefined) && p.valorPadrao !== undefined && p.valorPadrao !== '') cur.valorPadrao = p.valorPadrao;
+      if(!cur.reajusteData && p.reajusteData) cur.reajusteData = p.reajusteData;
+      if(!cur.reajusteValor && p.reajusteValor) cur.reajusteValor = p.reajusteValor;
+      if(!cur.valorAnterior && p.valorAnterior) cur.valorAnterior = p.valorAnterior;
+      if(!cur.valorAnteriorAte && p.valorAnteriorAte) cur.valorAnteriorAte = p.valorAnteriorAte;
+      if(!cur.responsavelPagamento && p.responsavelPagamento) cur.responsavelPagamento = p.responsavelPagamento;
+      if(!cur.responsavelCpf && p.responsavelCpf) cur.responsavelCpf = p.responsavelCpf;
       if(!cur.foto && p.foto) cur.foto = p.foto;
       if(!cur.diagClinico && p.diagClinico) cur.diagClinico = p.diagClinico;
       if(!cur.diagFuncional && p.diagFuncional) cur.diagFuncional = p.diagFuncional;
@@ -3008,6 +3025,7 @@ function loadDemoData(){
     patients = []; entries = []; evolutions = []; schedules = [];
   }
   reconcileSchedulesWithEntries();
+  applyDuePriceAdjustments(null, true);
   populatePatientFilter();
   populateEvolutionsFilters();
   populateAgendaFilters();
@@ -3285,6 +3303,7 @@ async function carregarPacientesExemploRapido(){
 
   saveLocalSchedules();
   reconcileSchedulesWithEntries();
+  applyDuePriceAdjustments(null, true);
   populatePatientFilter();
   populateEvolutionsFilters();
   populateAgendaFilters();
@@ -3332,6 +3351,7 @@ function limparPacientesExemplo(){
 
   saveLocalSchedules();
   reconcileSchedulesWithEntries();
+  applyDuePriceAdjustments(null, true);
   populatePatientFilter();
   populateEvolutionsFilters();
   populateAgendaFilters();
@@ -3818,6 +3838,15 @@ async function loadData(opts){
       var pid = String(r.ID);
       var meta = getLocalPatientMeta(pid);
       var valPadrao = (r.ValorPadrao !== undefined && r.ValorPadrao !== '') ? parseValor(r.ValorPadrao) : parseValor(meta.valorPadrao);
+      var hasSheetReaj = Object.prototype.hasOwnProperty.call(r, 'ReajusteData');
+      var reajData = normalizeIsoDateStr(hasSheetReaj ? r.ReajusteData : meta.reajusteData);
+      var reajValNum = parseValor(hasSheetReaj ? r.ReajusteValor : meta.reajusteValor);
+      var hasSheetPrev = Object.prototype.hasOwnProperty.call(r, 'ValorAnterior');
+      var prevValNum = parseValor(hasSheetPrev ? r.ValorAnterior : meta.valorAnterior);
+      var prevAte = normalizeIsoDateStr(hasSheetPrev ? r.ValorAnteriorAte : meta.valorAnteriorAte);
+      var hasSheetResp = Object.prototype.hasOwnProperty.call(r, 'ResponsavelPagamento');
+      var respNome = hasSheetResp ? String(r.ResponsavelPagamento || '').trim() : String(meta.responsavelPagamento || '').trim();
+      var respCpf = hasSheetResp ? String(r.ResponsavelCpf || '').trim() : String(meta.responsavelCpf || '').trim();
       var savedArch = r.Arquivado || meta.arquivado || 'Não';
       var patientObj = {
         id: pid,
@@ -3826,6 +3855,12 @@ async function loadData(opts){
         oldNome: r.OldNome || meta.oldNome || '',
         telefone: r.Telefone || meta.telefone || '',
         valorPadrao: valPadrao > 0 ? valPadrao.toFixed(2) : '',
+        reajusteData: reajData || '',
+        reajusteValor: reajValNum > 0 ? reajValNum.toFixed(2) : '',
+        valorAnterior: prevValNum > 0 ? prevValNum.toFixed(2) : '',
+        valorAnteriorAte: prevAte || '',
+        responsavelPagamento: respNome,
+        responsavelCpf: respCpf,
         formaPagamento: r.FormaPagamento || meta.formaPagamento || '',
         endereco: r.Endereco || meta.endereco || '',
         bairro: r.Bairro || meta.bairro || '',
@@ -4005,6 +4040,7 @@ async function loadData(opts){
     schedules = Object.keys(schedMap).map(function(k){ return schedMap[k]; });
     saveLocalSchedules();
     reconcileSchedulesWithEntries();
+    applyDuePriceAdjustments();
 
     exercises = data.exercicios || [];
     routines = data.rotinas || [];
@@ -4097,13 +4133,56 @@ function scheduleMatchesPatient(sc, pObj){
   return false;
 }
 
-/* Valor efetivo do agendamento (usa valor do agendamento ou valorPadrao da ficha do paciente) */
+/* Normaliza string ISO de data para YYYY-MM-DD (vazio se inválida) */
+function normalizeIsoDateStr(v){
+  if(!v) return '';
+  var s = String(v).trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+}
+
+/* Retorna o valor da sessão vigente do paciente para uma data específica (YYYY-MM-DD).
+   - Atendimentos anteriores à data de vigência não são afetados.
+   - A partir da data de vigência (inclusive), passa a valer o valor reajustado. */
+function getPatientValorForDate(p, dateStr, todayIsoOptional){
+  if(!p) return 0;
+  var baseVal = parseValor(p.valorPadrao);
+  var refDate = normalizeIsoDateStr(dateStr) || normalizeIsoDateStr(todayIsoOptional) || isoDate(new Date());
+  var rDate = normalizeIsoDateStr(p.reajusteData);
+  var rVal = parseValor(p.reajusteValor);
+  if(rDate && rVal > 0 && refDate >= rDate){
+    return rVal;
+  }
+  var prevAte = normalizeIsoDateStr(p.valorAnteriorAte);
+  var prevVal = parseValor(p.valorAnterior);
+  if(prevAte && prevVal > 0 && refDate < prevAte){
+    return prevVal;
+  }
+  return baseVal;
+}
+
+/* Valor efetivo do agendamento (respeita reajuste vigente a partir da data, preservando sessões anteriores e valores personalizados) */
 function getScheduleEffectiveValor(sc){
   if(!sc) return 0;
-  var v = parseValor(sc.valor);
-  if(v > 0) return v;
   var pObj = getSchedulePatientObj(sc);
-  return pObj ? parseValor(pObj.valorPadrao) : 0;
+  var v = parseValor(sc.valor);
+  var scDate = normalizeIsoDateStr(sc.data);
+  if(pObj && (!sc.status || sc.status === 'Agendado') && !sc.atendimentoId){
+    var dateVal = getPatientValorForDate(pObj, scDate);
+    if(v <= 0) return dateVal;
+    var baseVal = parseValor(pObj.valorPadrao);
+    var rDate = normalizeIsoDateStr(pObj.reajusteData);
+    var rVal = parseValor(pObj.reajusteValor);
+    if(rDate && rVal > 0 && scDate && scDate >= rDate && Math.abs(v - baseVal) < 0.005){
+      return rVal;
+    }
+    var prevAte = normalizeIsoDateStr(pObj.valorAnteriorAte);
+    var prevVal = parseValor(pObj.valorAnterior);
+    if(prevAte && prevVal > 0 && scDate && scDate >= prevAte && Math.abs(v - prevVal) < 0.005 && dateVal > 0){
+      return dateVal;
+    }
+  }
+  if(v > 0) return v;
+  return pObj ? getPatientValorForDate(pObj, scDate) : 0;
 }
 
 /* Reconcilia agendamentos com lançamentos financeiros (evita duplicidades e mantém vínculo) */
@@ -4330,6 +4409,12 @@ function saveLocalPatientMeta(p){
       oldNome: p.oldNome || '',
       telefone: p.telefone || '',
       valorPadrao: p.valorPadrao !== undefined ? p.valorPadrao : '',
+      reajusteData: normalizeIsoDateStr(p.reajusteData),
+      reajusteValor: p.reajusteValor !== undefined ? p.reajusteValor : '',
+      valorAnterior: p.valorAnterior !== undefined ? p.valorAnterior : '',
+      valorAnteriorAte: normalizeIsoDateStr(p.valorAnteriorAte),
+      responsavelPagamento: p.responsavelPagamento || '',
+      responsavelCpf: p.responsavelCpf || '',
       formaPagamento: p.formaPagamento || '',
       endereco: p.endereco || '',
       bairro: p.bairro || '',
@@ -4376,7 +4461,14 @@ function renderSinglePatientCardHtml(p){
   var telDigits = onlyDigits(p.telefone);
   var waLink = telDigits ? '<a class="wa-chip" href="https://wa.me/55'+telDigits+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp &#128172;</a>' : '';
 
-  var priceTag = p.valorPadrao ? '<span class="p-tag price">'+formatMoney(parseValor(p.valorPadrao))+'</span>' : '';
+  var todayIso = isoDate(new Date());
+  var curDisplayVal = getPatientValorForDate(p, todayIso, todayIso);
+  var priceTag = curDisplayVal > 0 ? '<span class="p-tag price">'+formatMoney(curDisplayVal)+'</span>' : '';
+  var reajSchedDate = normalizeIsoDateStr(p.reajusteData);
+  var reajSchedVal = parseValor(p.reajusteValor);
+  var reajTag = (reajSchedDate && reajSchedVal > 0 && reajSchedDate > todayIso)
+    ? '<span class="p-tag reajuste" title="Reajuste agendado — passa a valer apenas a partir desta data">&#128197; '+formatMoney(reajSchedVal)+' em '+formatDateBR(reajSchedDate)+'</span>'
+    : '';
   var freqTag = p.frequenciaSemanal ? '<span class="p-tag freq">'+escapeHtml(p.frequenciaSemanal)+'</span>' : '';
   var tcleTag = p.tcle === 'Sim' ? '<span class="p-tag ok">TCLE &#10003;</span>' : '<span class="p-tag warn">TCLE Pendente</span>';
   var docTag = p.contrato === 'Sim' ? '<span class="p-tag ok">Contrato &#10003;</span>' : '<span class="p-tag warn">Contrato Pendente</span>';
@@ -4397,7 +4489,7 @@ function renderSinglePatientCardHtml(p){
           '<div class="p-card-name">'+escapeHtml(getPatientDisplayName(p))+'</div>' +
           '<span class="cascade-chevron '+(isOpen?'open':'')+'">&#9660;</span>' +
         '</div>' +
-        '<div class="p-tags-row">' + archTag + priceTag + freqTag + tcleTag + docTag + '</div>' +
+        '<div class="p-tags-row">' + archTag + priceTag + reajTag + freqTag + tcleTag + docTag + '</div>' +
         '<div class="p-sub-row">' +
           (p.telefone ? '<span>'+escapeHtml(p.telefone)+'</span>' : '<span>Sem telefone</span>') +
           waLink +
@@ -4646,6 +4738,12 @@ function openPatientForm(patientId){
         '<div>' +
           '<label>Valor da sessão</label>' +
           '<div class="money-field"><span class="prefix">R$</span><input id="pFormValor" type="number" inputmode="decimal" step="0.01" min="0" value="'+(p&&p.valorPadrao?parseValor(p.valorPadrao):'')+'" placeholder="0,00"></div>' +
+          ((p && normalizeIsoDateStr(p.reajusteData) && parseValor(p.reajusteValor) > 0 && normalizeIsoDateStr(p.reajusteData) > isoDate(new Date()))
+            ? '<div style="margin-top:6px;padding:6px 8px;background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--radius-xs);font-size:11px;color:var(--accent-ink);display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                '<span>&#128197; Reajuste agendado: <b>'+formatMoney(parseValor(p.reajusteValor))+'</b> a partir de <b>'+formatDateBR(normalizeIsoDateStr(p.reajusteData))+'</b></span>' +
+                '<button type="button" class="adj-sched-cancel" onclick="cancelScheduledPriceAdjust(\''+escapeHtml(p.id)+'\', true)" title="Cancelar reajuste agendado">Cancelar</button>' +
+              '</div>'
+            : '') +
         '</div>' +
         '<div>' +
           '<label>Forma de pagamento</label>' +
@@ -4656,6 +4754,24 @@ function openPatientForm(patientId){
             '<option value="Transferência" '+(p&&p.formaPagamento==='Transferência'?'selected':'')+'>Transferência</option>' +
             '<option value="Cartão" '+(p&&p.formaPagamento==='Cartão'?'selected':'')+'>Cartão</option>' +
           '</select>' +
+        '</div>' +
+      '</div>' +
+
+      '<label style="display:flex;align-items:center;gap:8px;margin-top:10px;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xs);cursor:pointer;text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--ink);">' +
+        '<input type="checkbox" id="pFormHasResponsavel" '+(p&&(p.responsavelPagamento||p.responsavelCpf)?'checked':'')+' onchange="togglePatientResponsavelFields()" style="width:17px;height:17px;accent-color:var(--primary);margin:0;flex-shrink:0;">' +
+        '<span>Possui responsável pelo pagamento (pagador)</span>' +
+      '</label>' +
+      '<div id="pFormResponsavelBox" class="'+(p&&(p.responsavelPagamento||p.responsavelCpf)?'':'hidden')+'" style="margin-top:8px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xs);">' +
+        '<div style="font-size:11px;font-weight:700;color:var(--primary-deep);text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px;">&#128179; Responsável pelo Pagamento (Pagador)</div>' +
+        '<div class="form-grid-2">' +
+          '<div>' +
+            '<label>Nome do responsável</label>' +
+            '<input id="pFormRespNome" value="'+escapeHtml(p?(p.responsavelPagamento||''):'')+'" placeholder="Nome completo do pagador">' +
+          '</div>' +
+          '<div>' +
+            '<label>CPF do responsável</label>' +
+            '<input id="pFormRespCpf" value="'+escapeHtml(p?(p.responsavelCpf||''):'')+'" placeholder="000.000.000-00" inputmode="numeric">' +
+          '</div>' +
         '</div>' +
       '</div>' +
 
@@ -4771,6 +4887,10 @@ function exportPatientFichaPDF(patientId){
 
   addField('Nome Completo', legalName);
   addField('CPF / RG', p.documento || 'Não informado');
+  if(p.responsavelPagamento || p.responsavelCpf){
+    addField('Responsável (Pagador)', p.responsavelPagamento || 'Não informado');
+    addField('CPF do Responsável', p.responsavelCpf || 'Não informado');
+  }
   addField('Data de Nascimento', p.dataNascimento ? formatDateBR(p.dataNascimento) : 'Não informada');
   addField('Telefone / WhatsApp', p.telefone || 'Não informado');
   addField('2º Contato / Familiar', p.contato02 || 'Não informado');
@@ -4829,6 +4949,13 @@ function removePatientPhotoPreview(){
   showToast('Foto removida.', 'ok');
 }
 
+function togglePatientResponsavelFields(){
+  var chk = document.getElementById('pFormHasResponsavel');
+  var box = document.getElementById('pFormResponsavelBox');
+  if(!chk || !box) return;
+  box.classList.toggle('hidden', !chk.checked);
+}
+
 async function submitPatientForm(existingId){
   var nomeFantasia = (document.getElementById('pFormNomeFantasia') ? document.getElementById('pFormNomeFantasia').value : '').trim();
   var nome = document.getElementById('pFormNome').value.trim();
@@ -4844,6 +4971,9 @@ async function submitPatientForm(existingId){
   var cidade = document.getElementById('pFormCidade').value.trim();
   var valor = document.getElementById('pFormValor').value;
   var pag = document.getElementById('pFormPagamento').value;
+  var hasResp = !!(document.getElementById('pFormHasResponsavel') && document.getElementById('pFormHasResponsavel').checked);
+  var respNome = hasResp && document.getElementById('pFormRespNome') ? document.getElementById('pFormRespNome').value.trim() : '';
+  var respCpf = hasResp && document.getElementById('pFormRespCpf') ? document.getElementById('pFormRespCpf').value.trim() : '';
   var freq = document.getElementById('pFormFreq').value;
   var tcle = document.getElementById('pFormTcle').value;
   var contrato = document.getElementById('pFormContrato').value;
@@ -4888,7 +5018,13 @@ async function submitPatientForm(existingId){
       patients[idx].endereco = endereco;
       patients[idx].bairro = bairro;
       patients[idx].cidade = cidade;
+      if(Math.abs(parseValor(oldData.valorPadrao) - parseValor(valor)) >= 0.005){
+        patients[idx].valorAnterior = '';
+        patients[idx].valorAnteriorAte = '';
+      }
       patients[idx].valorPadrao = valor;
+      patients[idx].responsavelPagamento = respNome;
+      patients[idx].responsavelCpf = respCpf;
       patients[idx].formaPagamento = pag;
       patients[idx].frequenciaSemanal = freq;
       patients[idx].tcle = tcle;
@@ -4936,6 +5072,12 @@ async function submitPatientForm(existingId){
           bairro: bairro,
           cidade: cidade,
           valorPadrao: valor,
+          reajusteData: patients[idx].reajusteData || '',
+          reajusteValor: patients[idx].reajusteValor || '',
+          valorAnterior: patients[idx].valorAnterior || '',
+          valorAnteriorAte: patients[idx].valorAnteriorAte || '',
+          responsavelPagamento: respNome,
+          responsavelCpf: respCpf,
           formaPagamento: pag,
           frequenciaSemanal: freq,
           tcle: tcle,
@@ -4965,6 +5107,8 @@ async function submitPatientForm(existingId){
       bairro: bairro,
       cidade: cidade,
       valorPadrao: valor,
+      responsavelPagamento: respNome,
+      responsavelCpf: respCpf,
       formaPagamento: pag,
       frequenciaSemanal: freq,
       tcle: tcle,
@@ -5819,7 +5963,7 @@ function updateNewEvoScheduleUI(){
       '&#10003; Atendimento financeiro já lançado nesta data (' + (existingEntry.hora ? 'às ' + escapeHtml(existingEntry.hora) + ' · ' : '') + formatMoney(existingEntry.valor) + ').' +
     '</div>';
   } else {
-    var defVal = parseValor(p.valorPadrao);
+    var defVal = getPatientValorForDate(p, data);
     box.innerHTML = '<label style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xs);cursor:pointer;margin:0;text-transform:none;letter-spacing:0;">' +
       '<input type="checkbox" id="newEvoAutoCheckinChk" data-sched-id="" style="width:16px;height:16px;accent-color:var(--primary);flex-shrink:0;">' +
       '<span style="font-size:12px;color:var(--ink);font-weight:500;">Lançar também esta sessão no Financeiro'+(defVal > 0 ? ' ('+formatMoney(defVal)+')' : '')+'</span>' +
@@ -5909,7 +6053,7 @@ async function submitNewEvolution(){
         nome: p.nome,
         data: data,
         hora: hora,
-        valor: parseValor(p.valorPadrao),
+        valor: getPatientValorForDate(p, data),
         status: 'Pendente',
         paymentDate: '',
         lat: '',
@@ -6973,7 +7117,7 @@ function renderList(){
 /* ============================================================
    REAJUSTE DE VALOR DA SESSÃO (inflação + 2,5%)
    ============================================================ */
-var priceAdjustState = { inflacao: 4.5, step: 5 };
+var priceAdjustState = { inflacao: 4.5, step: 5, effectiveDate: '' };
 
 function getPriceAdjustInflation(){
   try{
@@ -6994,19 +7138,151 @@ function computeAdjustedPrice(base, inflacaoPct, step){
   return { exato: exato, arredondado: Math.ceil(exato / s) * s, pct: pct };
 }
 
+/* Promove automaticamente reajustes agendados cuja data de vigência já chegou (hoje >= reajusteData).
+   Só então altera p.valorPadrao (usado na aba Pacientes) e atualiza agendamentos pendentes a partir da data. */
+function applyDuePriceAdjustments(todayIsoOptional, skipRemoteSync){
+  var today = normalizeIsoDateStr(todayIsoOptional) || isoDate(new Date());
+  if(!Array.isArray(patients) || patients.length === 0) return 0;
+  var promotedPatients = [];
+  var updatedSchedules = [];
+
+  for(var i = 0; i < patients.length; i++){
+    var p = patients[i];
+    if(!p) continue;
+    var rDate = normalizeIsoDateStr(p.reajusteData);
+    var rVal = parseValor(p.reajusteValor);
+    if(!rDate || rVal <= 0) continue;
+    if(today >= rDate){
+      var oldVal = parseValor(p.valorPadrao);
+      if(oldVal > 0 && Math.abs(oldVal - rVal) >= 0.005){
+        p.valorAnterior = oldVal.toFixed(2);
+        p.valorAnteriorAte = rDate;
+      }
+      p.valorPadrao = rVal.toFixed(2);
+      p.reajusteData = '';
+      p.reajusteValor = '';
+      saveLocalPatientMeta(p);
+      promotedPatients.push(p);
+
+      // Atualiza agendamentos pendentes (Agendado) a partir da data de vigência que ainda tinham o valor antigo
+      if(Array.isArray(schedules)){
+        for(var j = 0; j < schedules.length; j++){
+          var sc = schedules[j];
+          if(!sc || sc.atendimentoId || (sc.status && sc.status !== 'Agendado')) continue;
+          if(!scheduleMatchesPatient(sc, p)) continue;
+          var scDate = normalizeIsoDateStr(sc.data);
+          if(!scDate || scDate < rDate) continue;
+          var curScVal = parseValor(sc.valor);
+          if(curScVal <= 0 || (oldVal > 0 && Math.abs(curScVal - oldVal) < 0.005)){
+            sc.valor = rVal;
+            updatedSchedules.push({ sc: sc, p: p });
+          }
+        }
+      }
+    }
+  }
+
+  if(promotedPatients.length > 0){
+    saveLocalPatients();
+    if(updatedSchedules.length > 0) saveLocalSchedules();
+    if(!skipRemoteSync && typeof postAction === 'function'){
+      promotedPatients.forEach(function(p){
+        postAction({
+          action: 'update_patient',
+          id: p.id,
+          valorPadrao: p.valorPadrao,
+          reajusteData: '',
+          reajusteValor: '',
+          valorAnterior: p.valorAnterior || '',
+          valorAnteriorAte: p.valorAnteriorAte || ''
+        }).catch(function(err){ console.warn('Sync promoção de reajuste:', err); });
+      });
+      updatedSchedules.forEach(function(item){
+        var sc = item.sc, scP = item.p;
+        postAction(Object.assign({
+          action: 'update_schedule',
+          pacienteDisplay: getSchedulePatientDisplayName(sc),
+          telefone: scP ? (scP.telefone || '') : '',
+          endereco: scP ? [scP.endereco, scP.bairro, scP.cidade].filter(Boolean).join(', ') : ''
+        }, sc)).catch(function(err){ console.warn('Sync valor agendamento reajustado:', err); });
+      });
+    }
+  }
+  return promotedPatients.length;
+}
+
+function openAdjDatePicker(){
+  var inp = document.getElementById('adjEffectiveDate');
+  if(!inp) return;
+  try{
+    if(typeof inp.showPicker === 'function'){
+      inp.showPicker();
+      return;
+    }
+  }catch(e){}
+  inp.focus();
+  inp.click();
+}
+
+function getSelectedAdjEffectiveDate(){
+  var inp = document.getElementById('adjEffectiveDate');
+  var val = normalizeIsoDateStr(inp ? inp.value : '');
+  return val || isoDate(new Date());
+}
+
+function onAdjEffectiveDateChange(){
+  var today = isoDate(new Date());
+  var effDate = getSelectedAdjEffectiveDate();
+  priceAdjustState.effectiveDate = effDate;
+  var isFuture = effDate > today;
+
+  var hint = document.getElementById('adjDateHint');
+  if(hint){
+    if(isFuture){
+      hint.className = 'adj-date-hint future';
+      hint.innerHTML = '&#9203; <b>Data futura ('+formatDateBR(effDate)+'):</b> atendimentos anteriores não serão afetados. O valor da sessão e a aba Pacientes só serão alterados a partir de <b>'+formatDateBR(effDate)+'</b>.';
+    } else if(effDate === today){
+      hint.className = 'adj-date-hint';
+      hint.innerHTML = '&#10003; <b>Vigência imediata ('+formatDateBR(effDate)+'):</b> aplica agora para sessões a partir de hoje. Atendimentos anteriores permanecem intactos.';
+    } else {
+      hint.className = 'adj-date-hint';
+      hint.innerHTML = '&#128197; <b>Vigência a partir de '+formatDateBR(effDate)+':</b> aplica agora para sessões a partir dessa data. Atendimentos anteriores permanecem intactos.';
+    }
+  }
+
+  var rowBtns = document.querySelectorAll('#adjBody tr');
+  for(var i = 0; i < rowBtns.length; i++){
+    var tr = rowBtns[i];
+    if(tr.getAttribute('data-applied') === '1') continue;
+    var btn = tr.querySelector('.adj-row-btn');
+    if(btn && !btn.disabled){
+      btn.textContent = isFuture ? 'Agendar' : 'Aplicar';
+    }
+  }
+  updateAdjSelectionLabel();
+}
+
 function openPriceAdjustModal(){
+  applyDuePriceAdjustments(null, false);
   var ativos = patients.filter(function(p){ return p.arquivado !== 'Sim' && !isNonPatientRecord(p); })
     .sort(function(a,b){ return getPatientDisplayName(a).localeCompare(getPatientDisplayName(b),'pt-BR'); });
   if(ativos.length === 0){ alert('Nenhum paciente ativo cadastrado.'); return; }
 
+  var today = isoDate(new Date());
   priceAdjustState.inflacao = getPriceAdjustInflation();
   priceAdjustState.step = 5;
+  priceAdjustState.effectiveDate = today;
 
   var rows = ativos.map(function(p){
     var val = parseValor(p.valorPadrao);
+    var rDate = normalizeIsoDateStr(p.reajusteData);
+    var rVal = parseValor(p.reajusteValor);
+    var schedBadge = (rDate && rVal > 0 && rDate > today)
+      ? '<div class="adj-sched-pill">&#128197; '+formatMoney(rVal)+' em '+formatDateBR(rDate)+' <button type="button" class="adj-sched-cancel" title="Cancelar reajuste agendado" onclick="cancelScheduledPriceAdjust(\''+escapeHtml(p.id)+'\')">&times;</button></div>'
+      : '';
     return '<tr data-pid="'+escapeHtml(p.id)+'" data-val="'+val+'">' +
       '<td class="adj-check-cell"><input type="checkbox" class="adj-check" checked onchange="updateAdjSelectionLabel()"></td>' +
-      '<td>'+escapeHtml(getPatientDisplayName(p))+'</td>' +
+      '<td><div>'+escapeHtml(getPatientDisplayName(p))+'</div><div class="adj-sched-slot">'+schedBadge+'</div></td>' +
       '<td class="adj-old-cell"'+(val > 0 ? '' : ' style="text-decoration:none;"')+'>'+(val > 0 ? formatMoney(val) : 'sem valor')+'</td>' +
       '<td class="adj-exact">&mdash;</td>' +
       '<td><input class="adj-input adj-new-input" type="number" step="0.01" min="0" inputmode="decimal" oninput="markAdjEdited(this)" '+(val > 0 ? '' : 'disabled')+'></td>' +
@@ -7018,12 +7294,22 @@ function openPriceAdjustModal(){
     '<div class="modal">' +
       '<div class="grabber"></div>' +
       '<h2>Reajuste de Valor da Sessão</h2>' +
-      '<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 12px;">Cálculo: <b>valor atual &times; (inflação + 2,5%)</b>, arredondado para cima. Você pode <b>digitar o valor final</b> em cada linha e escolher quem reajustar. O novo valor vira o padrão do paciente para novos lançamentos — sessões já lançadas não mudam.</p>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 12px;">Cálculo: <b>valor atual &times; (inflação + 2,5%)</b>, arredondado para cima. Escolha a <b>data de início</b> (pode ser futura): atendimentos anteriores não são afetados e o valor da sessão e da aba Pacientes só mudam a partir dessa data.</p>' +
       '<div class="filter-grid-2">' +
         '<div><label class="filter-label">Inflação acumulada (12 meses) %</label>' +
           '<input id="adjInflation" class="adj-input" style="width:100%;text-align:left;" type="number" step="0.1" min="0" value="'+priceAdjustState.inflacao+'" oninput="updatePriceAdjustPreview()"></div>' +
         '<div><label class="filter-label">Acréscimo fixo</label>' +
           '<input class="adj-input" style="width:100%;text-align:left;" type="text" value="+ 2,5%" disabled></div>' +
+      '</div>' +
+      '<div class="adj-date-card">' +
+        '<div class="adj-date-row">' +
+          '<label class="filter-label" for="adjEffectiveDate" style="margin:0;">Data de início do reajuste</label>' +
+          '<div class="adj-date-picker-wrap">' +
+            '<button type="button" id="adjDatePickerBtn" class="adj-date-btn" onclick="openAdjDatePicker()">&#128197; Selecionar data</button>' +
+            '<input id="adjEffectiveDate" class="adj-date-input" type="date" value="'+today+'" onchange="onAdjEffectiveDateChange()">' +
+          '</div>' +
+        '</div>' +
+        '<div id="adjDateHint" class="adj-date-hint"></div>' +
       '</div>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;gap:8px;flex-wrap:wrap;">' +
         '<span style="font-size:12px;color:var(--ink-soft);">Reajuste total: <b id="adjPct">&mdash;</b></span>' +
@@ -7032,7 +7318,7 @@ function openPriceAdjustModal(){
             '<option value="5">R$ 5</option><option value="10">R$ 10</option>' +
           '</select></label>' +
       '</div>' +
-      '<div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-xs);">' +
+      '<div style="max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-xs);">' +
         '<table class="adj-table">' +
           '<thead><tr>' +
             '<th class="adj-check-cell"><input type="checkbox" id="adjCheckAll" checked onchange="toggleAdjAll(this.checked)" title="Selecionar todos"></th>' +
@@ -7049,6 +7335,7 @@ function openPriceAdjustModal(){
   '</div>';
   openModal(html);
   updatePriceAdjustPreview();
+  onAdjEffectiveDateChange();
 }
 
 function toggleAdjAll(checked){
@@ -7060,8 +7347,9 @@ function toggleAdjAll(checked){
 function updateAdjSelectionLabel(){
   var sel = document.querySelectorAll('#adjBody .adj-check:checked').length;
   var btn = document.getElementById('adjApplySelectedBtn');
+  var isFuture = getSelectedAdjEffectiveDate() > isoDate(new Date());
   if(btn){
-    btn.textContent = 'Aplicar selecionados (' + sel + ')';
+    btn.textContent = (isFuture ? 'Agendar selecionados (' : 'Aplicar selecionados (') + sel + ')';
     btn.disabled = sel === 0;
   }
 }
@@ -7106,21 +7394,122 @@ function updatePriceAdjustPreview(){
   updateAdjSelectionLabel();
 }
 
-async function savePatientDefaultValue(p, newValue){
-  p.valorPadrao = String(Number(newValue).toFixed(2));
+async function savePatientDefaultValue(p, newValue, effectiveDate, todayIsoOptional){
+  var today = normalizeIsoDateStr(todayIsoOptional) || isoDate(new Date());
+  var effDate = normalizeIsoDateStr(effectiveDate) || today;
+  var numVal = Number(newValue);
+  var newValStr = String(numVal.toFixed(2));
+
+  if(effDate > today){
+    // Data futura: NÃO altera valorPadrao agora — apenas agenda o reajuste para começar na data escolhida
+    p.reajusteData = effDate;
+    p.reajusteValor = newValStr;
+    saveLocalPatientMeta(p);
+    saveLocalPatients();
+    renderPatientsTab();
+    renderAgendaTab();
+    renderList();
+    try{
+      await postAction({
+        action: 'update_patient',
+        id: p.id,
+        reajusteData: p.reajusteData,
+        reajusteValor: p.reajusteValor
+      });
+    }catch(err){
+      console.warn('Falha ao salvar reajuste agendado na planilha:', err);
+      showToast('Reajuste agendado salvo no aparelho; a planilha não confirmou a atualização.', 'info');
+    }
+    return { mode: 'scheduled', effectiveDate: effDate, valor: numVal };
+  }
+
+  // Data de hoje ou anterior: aplica imediatamente a partir da data de referência (preservando atendimentos anteriores)
+  var oldVal = parseValor(p.valorPadrao);
+  if(oldVal > 0 && Math.abs(oldVal - numVal) >= 0.005){
+    p.valorAnterior = oldVal.toFixed(2);
+    p.valorAnteriorAte = effDate;
+  }
+  p.valorPadrao = newValStr;
+  p.reajusteData = '';
+  p.reajusteValor = '';
   saveLocalPatientMeta(p);
   saveLocalPatients();
+
+  // Atualiza agendamentos pendentes a partir de effDate que ainda tinham o valor anterior
+  var updatedScheds = [];
+  if(Array.isArray(schedules)){
+    for(var i = 0; i < schedules.length; i++){
+      var sc = schedules[i];
+      if(!sc || sc.atendimentoId || (sc.status && sc.status !== 'Agendado')) continue;
+      if(!scheduleMatchesPatient(sc, p)) continue;
+      var scDate = normalizeIsoDateStr(sc.data);
+      if(!scDate || scDate < effDate) continue;
+      var curScVal = parseValor(sc.valor);
+      if(curScVal <= 0 || (oldVal > 0 && Math.abs(curScVal - oldVal) < 0.005)){
+        sc.valor = numVal;
+        updatedScheds.push(sc);
+      }
+    }
+    if(updatedScheds.length > 0) saveLocalSchedules();
+  }
+
   renderPatientsTab();
+  renderAgendaTab();
   renderList();
   try{
-    await postAction({ action: 'update_patient', id: p.id, valorPadrao: p.valorPadrao });
+    await postAction({
+      action: 'update_patient',
+      id: p.id,
+      valorPadrao: p.valorPadrao,
+      reajusteData: '',
+      reajusteValor: '',
+      valorAnterior: p.valorAnterior || '',
+      valorAnteriorAte: p.valorAnteriorAte || ''
+    });
+    updatedScheds.forEach(function(sc){
+      postAction(Object.assign({
+        action: 'update_schedule',
+        pacienteDisplay: getSchedulePatientDisplayName(sc),
+        telefone: p.telefone || '',
+        endereco: [p.endereco, p.bairro, p.cidade].filter(Boolean).join(', ')
+      }, sc)).catch(function(e){ console.warn('Sync agendamento pós-reajuste:', e); });
+    });
   }catch(err){
     console.warn('Falha ao salvar valor padrão na planilha:', err);
     showToast('Valor salvo no aparelho; a planilha não confirmou a atualização.', 'info');
   }
+  return { mode: 'applied', effectiveDate: effDate, valor: numVal };
 }
 
-async function applyPriceAdjustToPatient(pid){
+async function cancelScheduledPriceAdjust(pid, fromPatientForm){
+  var p = patients.find(function(x){ return x.id === pid; });
+  if(!p || !p.reajusteData) return;
+  if(!confirm('Cancelar o reajuste agendado de ' + getPatientDisplayName(p) + ' (' + formatMoney(parseValor(p.reajusteValor)) + ' em ' + formatDateBR(p.reajusteData) + ')?')) return;
+  p.reajusteData = '';
+  p.reajusteValor = '';
+  saveLocalPatientMeta(p);
+  saveLocalPatients();
+  renderPatientsTab();
+  renderAgendaTab();
+  renderList();
+  try{
+    await postAction({ action: 'update_patient', id: p.id, reajusteData: '', reajusteValor: '' });
+  }catch(err){
+    console.warn('Falha ao cancelar reajuste agendado na planilha:', err);
+  }
+  showToast('Reajuste agendado cancelado.', 'ok');
+  if(fromPatientForm){
+    openPatientForm(pid);
+  } else {
+    var tr = document.querySelector('#adjBody tr[data-pid="'+pid+'"]');
+    if(tr){
+      var slot = tr.querySelector('.adj-sched-slot');
+      if(slot) slot.innerHTML = '';
+    }
+  }
+}
+
+async function applyPriceAdjustToPatient(pid, silentToast){
   var tr = document.querySelector('#adjBody tr[data-pid="'+pid+'"]');
   if(!tr || tr.getAttribute('data-applied') === '1') return;
   var inp = tr.querySelector('.adj-new-input');
@@ -7132,20 +7521,36 @@ async function applyPriceAdjustToPatient(pid){
   var p = patients.find(function(x){ return x.id === pid; });
   if(!p) return;
 
-  await savePatientDefaultValue(p, val);
+  var effDate = getSelectedAdjEffectiveDate();
+  var res = await savePatientDefaultValue(p, val, effDate);
 
   tr.setAttribute('data-applied', '1');
-  tr.setAttribute('data-val', String(val));
-  tr.setAttribute('data-new', String(val));
   var chk = tr.querySelector('.adj-check');
   if(chk){ chk.checked = false; chk.disabled = true; }
   if(inp){ inp.value = val.toFixed(2); inp.disabled = true; }
   var rowBtn = tr.querySelector('.adj-row-btn');
-  if(rowBtn){ rowBtn.disabled = true; rowBtn.textContent = 'Aplicado'; }
-  var old = tr.querySelector('.adj-old-cell');
-  if(old){ old.textContent = formatMoney(val); old.style.textDecoration = 'none'; }
+  var slot = tr.querySelector('.adj-sched-slot');
+
+  if(res && res.mode === 'scheduled'){
+    if(rowBtn){ rowBtn.disabled = true; rowBtn.textContent = 'Agendado'; }
+    if(slot){
+      slot.innerHTML = '<div class="adj-sched-pill">&#128197; '+formatMoney(val)+' em '+formatDateBR(effDate)+' <button type="button" class="adj-sched-cancel" title="Cancelar reajuste agendado" onclick="cancelScheduledPriceAdjust(\''+escapeHtml(p.id)+'\')">&times;</button></div>';
+    }
+    if(!silentToast){
+      showToast('Reajuste de ' + getPatientDisplayName(p) + ' agendado para ' + formatMoney(val) + ' a partir de ' + formatDateBR(effDate) + '.', 'ok');
+    }
+  } else {
+    tr.setAttribute('data-val', String(val));
+    tr.setAttribute('data-new', String(val));
+    if(rowBtn){ rowBtn.disabled = true; rowBtn.textContent = 'Aplicado'; }
+    if(slot) slot.innerHTML = '';
+    var old = tr.querySelector('.adj-old-cell');
+    if(old){ old.textContent = formatMoney(val); old.style.textDecoration = 'none'; }
+    if(!silentToast){
+      showToast('Valor de ' + getPatientDisplayName(p) + ' atualizado para ' + formatMoney(val) + '.', 'ok');
+    }
+  }
   updateAdjSelectionLabel();
-  showToast('Valor de ' + getPatientDisplayName(p) + ' atualizado para ' + formatMoney(val) + '.', 'ok');
 }
 
 async function applyPriceAdjustToSelected(){
@@ -7159,16 +7564,25 @@ async function applyPriceAdjustToSelected(){
     targets.push(tr.getAttribute('data-pid'));
   }
   if(targets.length === 0){ showToast('Selecione pelo menos um paciente.', 'info'); return; }
-  if(!confirm('Aplicar o novo valor a ' + targets.length + ' paciente(s) selecionado(s)?')) return;
+  var effDate = getSelectedAdjEffectiveDate();
+  var isFuture = effDate > isoDate(new Date());
+  var confirmMsg = isFuture
+    ? 'Agendar o novo valor a partir de ' + formatDateBR(effDate) + ' para ' + targets.length + ' paciente(s) selecionado(s)?\n\nO valor atual da sessão e a aba Pacientes só serão alterados nessa data.'
+    : 'Aplicar o novo valor a partir de ' + formatDateBR(effDate) + ' para ' + targets.length + ' paciente(s) selecionado(s)?\n\nAtendimentos anteriores a essa data não serão afetados.';
+  if(!confirm(confirmMsg)) return;
 
   var aplicados = 0;
   for(var j = 0; j < targets.length; j++){
     var before = document.querySelector('#adjBody tr[data-pid="'+targets[j]+'"]');
-    await applyPriceAdjustToPatient(targets[j]);
+    await applyPriceAdjustToPatient(targets[j], true);
     if(before && before.getAttribute('data-applied') === '1') aplicados++;
   }
   updateAdjSelectionLabel();
-  showToast(aplicados + ' paciente(s) reajustado(s).', 'ok');
+  if(isFuture){
+    showToast(aplicados + ' paciente(s) com reajuste agendado a partir de ' + formatDateBR(effDate) + '.', 'ok');
+  } else {
+    showToast(aplicados + ' paciente(s) reajustado(s) a partir de ' + formatDateBR(effDate) + '.', 'ok');
+  }
 }
 
 function returnFromEntryModal(returnContext){
@@ -7209,7 +7623,7 @@ function openNewEntry(patientId, returnContext){
       '<label style="margin-top:8px;display:block;">Horário</label>' +
       '<input id="newHora" type="time" value="'+isoTime(now)+'">' +
       '<label style="margin-top:8px;display:block;">Valor da sessão</label>' +
-      '<div class="money-field"><span class="prefix">R$</span><input id="newValor" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0,00"></div>' +
+      '<div class="money-field"><span class="prefix">R$</span><input id="newValor" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0,00" oninput="this.setAttribute(\'data-manual\',\'1\')"></div>' +
       '<div id="locHint" class="hint-banner" style="margin-top:14px;">&#128205; A localização será registrada ao salvar, se permitida (link no recibo).</div>' +
       '<div class="btn-row">' +
         '<button class="btn ghost" onclick="'+cancelClick+'">Cancelar</button>' +
@@ -7225,15 +7639,24 @@ function openNewEntry(patientId, returnContext){
 function fillDefaultValor(){
   var sel = document.getElementById('newNome');
   var valorInput = document.getElementById('newValor');
+  var dataInp = document.getElementById('newData');
   if(!sel || !valorInput) return;
   var opt = sel.options[sel.selectedIndex];
-  var raw = opt ? opt.getAttribute('data-valor') : '';
-  var parsed = parseValor(raw);
+  var pid = opt ? opt.getAttribute('data-pid') : '';
+  var pObj = (pid && patients.find(function(x){ return x.id === pid; })) || findPatientByName(sel.value);
+  var dt = dataInp ? dataInp.value : isoDate(new Date());
+  var parsed = pObj ? getPatientValorForDate(pObj, dt) : parseValor(opt ? opt.getAttribute('data-valor') : '');
   valorInput.value = parsed > 0 ? parsed : '';
 }
 
 function onNewEntryPatientOrDateChange(changedPatient){
-  if(changedPatient) fillDefaultValor();
+  var valInpRef = document.getElementById('newValor');
+  if(changedPatient && valInpRef){
+    valInpRef.removeAttribute('data-manual');
+  }
+  if(changedPatient || !valInpRef || valInpRef.getAttribute('data-manual') !== '1'){
+    fillDefaultValor();
+  }
   var sel = document.getElementById('newNome');
   var dataInp = document.getElementById('newData');
   var horaInp = document.getElementById('newHora');
@@ -11124,7 +11547,8 @@ function openScheduleModal(preSelectPatientId, preSelectDate){
   var firstPat = preSelectPatientId
     ? (activePatients.find(function(p){ return p.id === preSelectPatientId; }) || activePatients[0])
     : activePatients[0];
-  var defaultValor = firstPat && firstPat.valorPadrao ? parseValor(firstPat.valorPadrao).toFixed(2) : '';
+  var defaultValorNum = firstPat ? getPatientValorForDate(firstPat, defaultDate) : 0;
+  var defaultValor = defaultValorNum > 0 ? defaultValorNum.toFixed(2) : '';
 
   // Datas padrão para geração em lote (mínimo de 1 semana cheia ou até o fim do mês, o que for maior)
   var dStart = new Date(defaultDate + 'T12:00:00');
@@ -11157,7 +11581,7 @@ function openScheduleModal(preSelectPatientId, preSelectDate){
       '<!-- MODO 1: SESSÃO ÚNICA -->' +
       '<div id="schedSingleBox">' +
         '<label>Data da Sessão *</label>' +
-        '<input id="schedDateInput" type="date" value="' + defaultDate + '" onchange="updateScheduleModalRouteAnalysis()">' +
+        '<input id="schedDateInput" type="date" value="' + defaultDate + '" onchange="fillScheduleDefaultValor(true); updateScheduleModalRouteAnalysis()">' +
       '</div>' +
 
       '<!-- MODO 2: ESCALA SEMANA / MÊS -->' +
@@ -11215,7 +11639,7 @@ function openScheduleModal(preSelectPatientId, preSelectDate){
       '<div class="row-2">' +
         '<div>' +
           '<label>Valor da Sessão (R$)</label>' +
-          '<input id="schedValorInput" type="number" step="0.01" inputmode="decimal" placeholder="0,00" value="' + defaultValor + '">' +
+          '<input id="schedValorInput" type="number" step="0.01" inputmode="decimal" placeholder="0,00" value="' + defaultValor + '" oninput="this.setAttribute(\'data-manual\',\'1\')">' +
         '</div>' +
         '<div>' +
           '<label>Observação / Local</label>' +
@@ -11262,15 +11686,25 @@ function setSchedModalMode(mode){
   updateScheduleModalRouteAnalysis();
 }
 
-function fillScheduleDefaultValor(){
+function fillScheduleDefaultValor(onlyIfNotManual){
   var sel = document.getElementById('schedPatientSelect');
   var valInp = document.getElementById('schedValorInput');
   if(!sel || !valInp) return;
-  var p = patients.find(function(x){ return x.id === sel.value; });
-  if(p && p.valorPadrao){
-    valInp.value = parseValor(p.valorPadrao).toFixed(2);
+  if(!onlyIfNotManual){
+    valInp.removeAttribute('data-manual');
+  } else if(valInp.getAttribute('data-manual') === '1'){
+    return;
   }
-  updateScheduleModalRouteAnalysis();
+  var p = patients.find(function(x){ return x.id === sel.value; });
+  var dtInp = document.getElementById(schedModalMode === 'batch' ? 'schedBatchStart' : 'schedDateInput');
+  var dt = dtInp ? dtInp.value : isoDate(new Date());
+  var effVal = p ? getPatientValorForDate(p, dt) : 0;
+  if(effVal > 0){
+    valInp.value = effVal.toFixed(2);
+  } else if(p && !p.valorPadrao){
+    valInp.value = '';
+  }
+  if(!onlyIfNotManual) updateScheduleModalRouteAnalysis();
 }
 
 function applySuggestedHoraInModal(newHora, dowOptional){
@@ -12012,7 +12446,9 @@ async function submitSchedule(){
 
   var hora = document.getElementById('schedHoraInput') ? document.getElementById('schedHoraInput').value : '14:00';
   var duracao = parseInt(document.getElementById('schedDuracaoInput') ? document.getElementById('schedDuracaoInput').value : '50', 10) || 50;
-  var valor = parseValor(document.getElementById('schedValorInput') ? document.getElementById('schedValorInput').value : p.valorPadrao);
+  var schedValInpEl = document.getElementById('schedValorInput');
+  var isManualSchedVal = !!(schedValInpEl && schedValInpEl.getAttribute('data-manual') === '1');
+  var valor = parseValor(schedValInpEl ? schedValInpEl.value : p.valorPadrao);
   var obs = (document.getElementById('schedObsInput') ? document.getElementById('schedObsInput').value : '').trim();
   var calId = getUserCalendarId();
   var legalName = p.nome || getPatientDisplayName(p);
@@ -12116,6 +12552,7 @@ async function submitSchedule(){
     }
     var dtDow = new Date(dt + 'T12:00:00').getDay();
     var itemHora = schedModalMode === 'batch' ? getBatchHoraForDow(dtDow, hora) : hora;
+    var itemValor = isManualSchedVal ? valor : (getPatientValorForDate(p, dt) || valor);
     return {
       id: 'ag_' + nowTs + '_' + idx,
       pacienteId: p.id,
@@ -12123,7 +12560,7 @@ async function submitSchedule(){
       data: dt,
       hora: (existingEntry && existingEntry.hora) ? existingEntry.hora : itemHora,
       duracaoMin: duracao,
-      valor: valor,
+      valor: itemValor,
       status: st,
       observacao: obs,
       calendarEventId: '',
