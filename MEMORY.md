@@ -87,3 +87,9 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
   - Passo de assinatura destacado como etapa inicial no onboarding (`setupScreen`) e abertura automática do modal de inclusão da agenda após criação da planilha.
   - Botões de apoio ("Me pague um café", "Fale com o desenvolvedor" e "LGPD & Privacidade") removidos do topo e da área de setup, permanecendo exclusivamente no rodapé (`<footer>`) no final do aplicativo.
   - Validação via suíte de testes com 92 testes passando (100% de sucesso). Cache do service worker atualizado para `fisioflow-v37`.
+
+- **Fase 2 — Templates WhatsApp, Assinatura Digital nos PDFs e Importador Visual CSV/Excel (`fisioflow-v84`):**
+  - **WhatsApp em 1 toque (`openWhatsAppTemplateModal`):** gatilhos na Agenda (`💬 WhatsApp`), Pacientes (`WhatsApp 💬`) e Financeiro (`💬 Cobrar no WhatsApp`) com 6 modelos editáveis (Lembrete, Estou a caminho, Lembrete de pagamento, Remarcação, Pós-atendimento e Conversa livre), cópia rápida e abertura direta `wa.me`.
+  - **Assinatura Digital desenhada no dedo (`openSignaturePadModal`):** quadro `<canvas>` touch/mouse em Configurações e no Editor de PDF com 3 cores e recorte automático em PNG; persiste em `ff_signature_data_url` + sincroniza em `Configuracao` (`AssinaturaDigital`) e estampa automaticamente na última página dos PDFs via `compilePdfEditorSessionToJsPdf()` (com checkbox `✍️ Assinatura digital` no editor/pré-visualização).
+  - **Importador Visual de Planilhas (`openPatientSpreadsheetImportModal`):** acessível em Pacientes e Configurações > Backup; aceita `.csv`, `.tsv`, `.txt`, `.xlsx` (parser nativo offline) e colagem direta do Excel/Google Sheets, com mapeamento automático de colunas, download de modelo `.csv`, detecção de duplicados por nome e envio em lote via `bulk_import` (com suporte completo no Modo Demonstração).
+  - **Testes:** `test/fase2_features.test.js` (8 novos testes; total **180/180 passando**).

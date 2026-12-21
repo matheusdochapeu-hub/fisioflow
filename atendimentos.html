@@ -2176,6 +2176,59 @@
   .prof-card.fisio .prof-card-cta { background: linear-gradient(145deg, #B5542E, #8F3F20); }
   .prof-card.to .prof-card-cta { background: linear-gradient(145deg, #1D6FA5, #134A76); }
 
+  /* Fase 2: Templates WhatsApp, Assinatura Digital e Importador CSV/Excel */
+  .wa-tpl-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:10px;}
+  @media(max-width:420px){.wa-tpl-grid{grid-template-columns:1fr;}}
+  .wa-tpl-chip{
+    display:flex;align-items:center;gap:7px;padding:9px 10px;border-radius:10px;
+    border:1.5px solid var(--line);background:var(--bg);color:var(--ink);
+    font-size:12.5px;font-weight:700;cursor:pointer;text-align:left;transition:all .15s ease;
+  }
+  .wa-tpl-chip:hover{border-color:#22c55e;background:#f0fdf4;}
+  .wa-tpl-chip.active{border-color:#16a34a;background:#dcfce7;color:#14532d;box-shadow:0 2px 8px rgba(22,163,74,.14);}
+  .sig-pad-wrap{
+    position:relative;border:2px dashed var(--line-strong);border-radius:12px;
+    background:#ffffff;overflow:hidden;touch-action:none;
+  }
+  .sig-pad-canvas{display:block;width:100%;height:175px;cursor:crosshair;touch-action:none;}
+  .sig-pad-guide{
+    position:absolute;left:18px;right:18px;bottom:34px;border-bottom:1px solid #cbd5e1;
+    pointer-events:none;
+  }
+  .sig-pad-hint{
+    position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:11px;
+    color:#94a3b8;pointer-events:none;
+  }
+  .sig-color-btn{
+    width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;
+    padding:0;transition:transform .12s ease;
+  }
+  .sig-color-btn.active{border-color:var(--primary);transform:scale(1.12);box-shadow:0 0 0 2px #fff inset;}
+  .sig-preview-box{
+    min-height:64px;border:1px solid var(--line);border-radius:10px;background:#ffffff;
+    display:flex;align-items:center;justify-content:center;padding:8px;margin-bottom:10px;
+  }
+  .sig-preview-box img{max-height:54px;max-width:100%;object-fit:contain;}
+  .csv-imp-drop{
+    border:2px dashed var(--line-strong);border-radius:12px;padding:14px 12px;
+    background:var(--bg);text-align:center;margin-bottom:10px;
+  }
+  .csv-imp-map-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:220px;overflow-y:auto;
+    padding:4px 2px;margin-bottom:10px;
+  }
+  @media(max-width:480px){.csv-imp-map-grid{grid-template-columns:1fr;}}
+  .csv-imp-map-item{
+    border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:var(--surface);
+  }
+  .csv-imp-map-item label{display:block;font-size:11px;font-weight:700;color:var(--primary-deep);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .csv-imp-map-item select{width:100%;padding:6px 8px;font-size:12px;border-radius:7px;border:1px solid var(--line-strong);background:var(--bg);color:var(--ink);}
+  .csv-imp-table-wrap{max-height:175px;overflow:auto;border:1px solid var(--line);border-radius:9px;background:#fff;margin-bottom:10px;}
+  .csv-imp-table{width:100%;border-collapse:collapse;font-size:11.5px;}
+  .csv-imp-table th,.csv-imp-table td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;}
+  .csv-imp-table th{background:var(--bg-tint);color:var(--primary-deep);position:sticky;top:0;font-weight:700;}
+  .csv-imp-table tr.is-dup-row{opacity:.55;background:#fef2f2;}
+
 </style>
 </head>
 <body>
@@ -2461,6 +2514,18 @@
       </a>
     </div>
 
+    <div id="signatureConfigBox" class="card hidden" style="margin-top:16px;">
+      <div style="font-weight:700;color:var(--ink);margin-bottom:4px;display:flex;align-items:center;gap:6px;">✍️ Assinatura Digital nos PDFs</div>
+      <p style="font-size:12.5px;color:var(--ink-soft);line-height:1.5;margin:0 0 10px;">Desenhe sua assinatura com o dedo ou mouse para estampar automaticamente em prontuários, recibos e relatórios em PDF.</p>
+      <div id="cfgSignaturePreview" class="sig-preview-box">
+        <span style="font-size:12px;color:var(--ink-soft);">Nenhuma assinatura cadastrada ainda.</span>
+      </div>
+      <div class="btn-row" style="margin-top:0;">
+        <button type="button" class="btn primary" style="flex:1;" onclick="openSignaturePadModal()">✍️ Desenhar / Alterar Assinatura</button>
+        <button type="button" id="cfgSignatureRemoveBtn" class="btn ghost hidden" style="width:auto;color:var(--danger);" onclick="clearSavedSignatureDataUrl()">🗑️ Remover</button>
+      </div>
+    </div>
+
     <div id="diagBox" class="card hidden" style="margin-top:16px;">
       <div style="font-weight:700;color:var(--ink);margin-bottom:4px;">Diagnóstico de conexão</div>
       <p style="font-size:12.5px;color:var(--ink-soft);line-height:1.55;margin:0 0 12px;">Testa se o app consegue gravar e ler da sua planilha.</p>
@@ -2477,6 +2542,7 @@
       </div>
       <button class="btn ghost" style="width:100%;margin-top:10px;" onclick="document.getElementById('importFile').click()">&#11014; Restaurar de um backup (.json)</button>
       <input id="importFile" type="file" accept="application/json,.json" class="hidden" onchange="importBackup(event)">
+      <button type="button" class="btn ghost" style="width:100%;margin-top:8px;border-color:var(--primary);color:var(--primary-deep);font-weight:700;" onclick="openPatientSpreadsheetImportModal()">📥 Importar Pacientes de Planilha (.csv / .xlsx)</button>
     </div>
 
     <div id="lgpdSecurityBox" class="card hidden" style="margin-top:16px;border:1.5px solid #fecaca;background:#fffafa;">
@@ -2561,8 +2627,9 @@
         <button id="clearPatientSearch" class="search-clear hidden" onclick="clearPatientSearch()">&#10005;</button>
       </div>
 
-      <div class="patients-header-info">
+      <div class="patients-header-info" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
         <span id="patientListCount">0 pacientes</span>
+        <button type="button" id="btnOpenCsvPatientImport" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11.5px;font-weight:700;" onclick="openPatientSpreadsheetImportModal()">📥 Importar Planilha (CSV/Excel)</button>
       </div>
 
       <div id="patientsContainer" class="patients-list"></div>
@@ -3940,9 +4007,31 @@ function handleDemoPostAction(payload){
     if(payload.config && typeof payload.config === 'object'){
       if(!config) config = {};
       Object.assign(config, payload.config);
+      if(Object.prototype.hasOwnProperty.call(payload.config, 'AssinaturaDigital')){
+        config.signatureDataUrl = String(payload.config.AssinaturaDigital || '');
+        try { localStorage.setItem('ff_signature_data_url', config.signatureDataUrl); } catch(e){}
+      }
       try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
     }
     return { success: true, handled: true };
+  } else if(act === 'bulk_import'){
+    if(Array.isArray(payload.pacientes) && payload.pacientes.length > 0){
+      patients = patients.concat(payload.pacientes);
+      try { localStorage.setItem('ff_demo_patients', JSON.stringify(patients)); } catch(e){}
+    }
+    if(Array.isArray(payload.atendimentos) && payload.atendimentos.length > 0){
+      entries = entries.concat(payload.atendimentos);
+      try { localStorage.setItem('ff_demo_entries', JSON.stringify(entries)); } catch(e){}
+    }
+    if(Array.isArray(payload.evolucoes) && payload.evolucoes.length > 0){
+      evolutions = evolutions.concat(payload.evolucoes);
+      try { localStorage.setItem('ff_demo_evos', JSON.stringify(evolutions)); } catch(e){}
+    }
+    if(Array.isArray(payload.agendamentos) && payload.agendamentos.length > 0){
+      schedules = schedules.concat(payload.agendamentos);
+      try { localStorage.setItem('ff_demo_scheds', JSON.stringify(schedules)); } catch(e){}
+    }
+    return { success: true, handled: true, importedPatients: (payload.pacientes || []).length };
   }
 
   return { success: true, handled: true, id: payload.id || 'demo_' + Date.now() };
@@ -4915,6 +5004,14 @@ async function loadData(opts){
       if(typeof hydrateQuickShortcutsFromConfig === 'function'){
         hydrateQuickShortcutsFromConfig(cfg);
       }
+      if(Object.prototype.hasOwnProperty.call(cfg, 'AssinaturaDigital')){
+        var sigRemote = String(cfg.AssinaturaDigital || '').trim();
+        config.signatureDataUrl = sigRemote;
+        try {
+          if(sigRemote) localStorage.setItem('ff_signature_data_url', sigRemote);
+          else localStorage.removeItem('ff_signature_data_url');
+        } catch(e){}
+      }
       try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
     }
 
@@ -5567,7 +5664,7 @@ function renderSinglePatientCardHtml(p){
   var isOpen = patientCascadeOpenId === p.id;
   var isArchived = p.arquivado === 'Sim';
   var telDigits = onlyDigits(p.telefone);
-  var waLink = telDigits ? '<a class="wa-chip" href="https://wa.me/55'+telDigits+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp &#128172;</a>' : '';
+  var waLink = telDigits ? '<button type="button" class="wa-chip" style="border:none;cursor:pointer;font-family:inherit;" onclick="event.stopPropagation(); openWhatsAppTemplateModal({ patientId: \''+p.id+'\' })" title="Enviar mensagem rápida no WhatsApp">WhatsApp &#128172;</button>' : '';
 
   var todayIso = isoDate(new Date());
   var curDisplayVal = getPatientValorForDate(p, todayIso, todayIso);
@@ -8681,6 +8778,7 @@ function renderList(){
         '</div>' +
         '<div class="pill-action-stack" style="border-top:1px dashed var(--line);padding-top:10px;margin-top:8px;">' +
           (!pago && !isDup ? '<button class="btn-pill primary-green" onclick="openPaymentModal(\''+e.id+'\')">💰 Registrar pagamento</button>' : '') +
+          (!pago && !isDup ? '<button class="btn-pill outline" onclick="openWhatsAppTemplateModal({ entryId: \''+e.id+'\', defaultTemplate: \'cobranca\' })">💬 Cobrar no WhatsApp</button>' : '') +
           dupBtn +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">' +
             '<button style="flex:1;min-width:110px;width:auto;" class="btn-pill outline" onclick="generateReceipt(\''+e.id+'\')">📄 Recibo</button>' +
@@ -11390,6 +11488,7 @@ function createAppPdfDoc(initOptions){
     : ((typeof jspdf !== 'undefined' && jspdf.jsPDF) ? jspdf.jsPDF : null);
   var rawDoc = Ctor ? new Ctor(initOptions) : null;
 
+  var savedSigAtCreate = (typeof getSavedSignatureDataUrl === 'function') ? getSavedSignatureDataUrl() : '';
   var session = {
     initOptions: initOptions,
     pages: [[]],
@@ -11397,6 +11496,8 @@ function createAppPdfDoc(initOptions){
     textItems: [],
     hasStamp: false,
     showStamp: true,
+    hasSignature: Boolean(savedSigAtCreate),
+    showSignature: Boolean(savedSigAtCreate),
     extraNote: '',
     defaultFileName: 'documento.pdf',
     _inStamp: false
@@ -11580,6 +11681,20 @@ function createAppPdfDoc(initOptions){
     textWithLink: function(txt, x, y, opts){
       recordText(true, txt, x, y, opts);
     },
+    addImage: function(imgData, format, x, y, w, h){
+      pushOp({
+        kind: 'image',
+        imgData: imgData,
+        format: format || 'PNG',
+        x: Number(x) || 0,
+        y: Number(y) || 0,
+        w: Number(w) || 0,
+        h: Number(h) || 0
+      });
+      if(rawDoc && typeof rawDoc.addImage === 'function'){
+        return rawDoc.addImage.apply(rawDoc, arguments);
+      }
+    },
     save: function(fileName){
       session.defaultFileName = String(fileName || 'documento.pdf');
       var canOpenUi = (typeof openPdfPreviewEditorModal === 'function')
@@ -11642,6 +11757,10 @@ function compilePdfEditorSessionToJsPdf(session, JsPdfCtor){
       } else if(op.kind === 'circle'){
         if(op.isStamp && !session.showStamp) return;
         finalDoc.circle(op.x, op.y, op.r, op.style);
+      } else if(op.kind === 'image'){
+        if(op.imgData && typeof finalDoc.addImage === 'function'){
+          try { finalDoc.addImage(op.imgData, op.format || 'PNG', op.x, op.y, op.w, op.h); } catch(e){}
+        }
       } else if(op.kind === 'text' || op.kind === 'link'){
         var item = itemById[op.textItemId];
         if(!item || item.hidden) return;
@@ -11689,6 +11808,39 @@ function compilePdfEditorSessionToJsPdf(session, JsPdfCtor){
     finalDoc.setTextColor(40, 32, 26);
     var wrappedExtra = finalDoc.splitTextToSize(extraTxt, 180);
     finalDoc.text(wrappedExtra, 15, noteY);
+    var extraLines = Array.isArray(wrappedExtra) ? wrappedExtra.length : 1;
+    maxBodyYLastPage = noteY + (extraLines * 4.5);
+  }
+
+  var activeSigUrl = (typeof getSavedSignatureDataUrl === 'function') ? getSavedSignatureDataUrl() : '';
+  if(session.showSignature && activeSigUrl){
+    finalDoc.setPage(finalDoc.getNumberOfPages());
+    var sigY = Math.max(maxBodyYLastPage + 10, 232);
+    if(maxBodyYLastPage > 236){
+      if(maxBodyYLastPage > 252){
+        finalDoc.addPage();
+        sigY = 26;
+      } else {
+        sigY = maxBodyYLastPage + 6;
+      }
+    }
+    if(typeof finalDoc.addImage === 'function'){
+      try { finalDoc.addImage(activeSigUrl, 'PNG', 22, sigY, 56, 18); } catch(e){}
+    }
+    finalDoc.setDrawColor(140, 120, 108);
+    finalDoc.setLineWidth(0.35);
+    finalDoc.line(18, sigY + 19, 84, sigY + 19);
+    finalDoc.setFont('helvetica', 'bold');
+    finalDoc.setFontSize(8.5);
+    finalDoc.setTextColor(58, 42, 32);
+    var sigProfName = (config && config.providerName) ? String(config.providerName) : 'Profissional Responsável';
+    finalDoc.text(sigProfName, 51, sigY + 23.5, { align: 'center' });
+    if(config && config.providerDoc){
+      finalDoc.setFont('helvetica', 'normal');
+      finalDoc.setFontSize(7.5);
+      finalDoc.setTextColor(120, 96, 82);
+      finalDoc.text(String(config.providerDoc), 51, sigY + 27.5, { align: 'center' });
+    }
   }
 
   return finalDoc;
@@ -11707,11 +11859,14 @@ function resetPdfEditorChanges(){
     it.hidden = false;
   });
   _activePdfEditorSession.showStamp = true;
+  _activePdfEditorSession.showSignature = Boolean((typeof getSavedSignatureDataUrl === 'function') && getSavedSignatureDataUrl());
   _activePdfEditorSession.extraNote = '';
   var extraEl = document.getElementById('pdfEdExtraNote');
   if(extraEl) extraEl.value = '';
   var stampEl = document.getElementById('pdfEdShowStamp');
   if(stampEl) stampEl.checked = true;
+  var sigEl = document.getElementById('pdfEdShowSignature');
+  if(sigEl) sigEl.checked = _activePdfEditorSession.showSignature;
   var nameEl = document.getElementById('pdfEdFileName');
   if(nameEl) nameEl.value = _activePdfEditorSession.defaultFileName || 'documento.pdf';
   renderPdfEditorTextList();
@@ -11881,6 +12036,22 @@ function renderPdfEditorPagePreview(){
   if(pg === total && String(sess.extraNote || '').trim()){
     var noteTop = Math.min(86, (Math.max(48, maxBodyY + 8) / 297) * 100);
     htmlParts.push('<div style="position:absolute;left:7.1%;top:'+noteTop.toFixed(2)+'%;right:7.1%;border-top:1px solid #d1c4b8;padding-top:4px;font-size:10px;color:#333;white-space:pre-wrap;"><strong>OBSERVAÇÕES ADICIONAIS:</strong>\n' + escapeHtml(sess.extraNote.trim()) + '</div>');
+    maxBodyY = Math.max(maxBodyY + 18, 66);
+  }
+
+  var prevSigUrl = (typeof getSavedSignatureDataUrl === 'function') ? getSavedSignatureDataUrl() : '';
+  if(pg === total && sess.showSignature && prevSigUrl){
+    var sigTopMm = Math.min(255, Math.max(maxBodyY + 10, 232));
+    var sigTopPct = ((sigTopMm / 297) * 100).toFixed(2);
+    var sigNamePrev = (config && config.providerName) ? config.providerName : 'Profissional Responsável';
+    var sigDocPrev = (config && config.providerDoc) ? config.providerDoc : '';
+    htmlParts.push(
+      '<div style="position:absolute;left:8.5%;top:'+sigTopPct+'%;width:32%;text-align:center;">' +
+        '<img src="'+prevSigUrl+'" alt="Assinatura digital" style="max-width:100%;max-height:36px;object-fit:contain;display:block;margin:0 auto 2px;">' +
+        '<div style="border-top:1px solid #8c786c;padding-top:2px;font-size:8.5px;font-weight:700;color:#3a2a20;">'+escapeHtml(sigNamePrev)+'</div>' +
+        (sigDocPrev ? '<div style="font-size:7.5px;color:#786052;">'+escapeHtml(sigDocPrev)+'</div>' : '') +
+      '</div>'
+    );
   }
 
   box.innerHTML = htmlParts.join('');
@@ -11946,6 +12117,12 @@ function openPdfPreviewEditorModal(session, defaultFileName){
               '<span>🔖 Carimbo "CONFERIDO"</span>' +
             '</label>'
           : '') +
+        ((typeof getSavedSignatureDataUrl === 'function' && getSavedSignatureDataUrl())
+          ? '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);margin:0;">' +
+              '<input type="checkbox" id="pdfEdShowSignature" ' + (session.showSignature ? 'checked' : '') + ' style="width:16px;height:16px;">' +
+              '<span>✍️ Assinatura digital</span>' +
+            '</label>'
+          : '<button type="button" class="btn small ghost" style="width:auto;padding:6px 10px;font-size:11.5px;" onclick="openSignaturePadModal(function(){ if(_activePdfEditorSession){ _activePdfEditorSession.hasSignature = true; _activePdfEditorSession.showSignature = true; openPdfPreviewEditorModal(_activePdfEditorSession, _activePdfEditorSession.defaultFileName); } })">✍️ Adicionar assinatura</button>') +
       '</div>' +
 
       '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
@@ -11987,6 +12164,15 @@ function openPdfPreviewEditorModal(session, defaultFileName){
     stampChk.onchange = function(){
       if(_activePdfEditorSession){
         _activePdfEditorSession.showStamp = !!stampChk.checked;
+        renderPdfEditorPagePreview();
+      }
+    };
+  }
+  var sigChk = document.getElementById('pdfEdShowSignature');
+  if(sigChk){
+    sigChk.onchange = function(){
+      if(_activePdfEditorSession){
+        _activePdfEditorSession.showSignature = !!sigChk.checked;
         renderPdfEditorPagePreview();
       }
     };
@@ -14940,6 +15126,7 @@ function renderAgendaTab(){
         '<button type="button" class="sched-btn-checkin" onclick="completeScheduleCheckin(\''+sc.id+'\')">✓ Fazer Check-in</button>' +
         '<div class="sched-actions-row">' +
           '<button class="btn small accent" onclick="openNewEvolution(\''+evoPatId+'\', \''+(sc.data||'')+'\', \''+(sc.hora||'')+'\')" title="Lançar evolução clínica deste paciente">🩺 Evolução</button>' +
+          '<button class="btn small ghost" onclick="openWhatsAppTemplateModal({ patientId: \''+evoPatId+'\', scheduleId: \''+sc.id+'\', defaultTemplate: \'lembrete\' })" title="Enviar lembrete ou aviso rápido no WhatsApp">💬 WhatsApp</button>' +
           '<button class="btn small ghost" onclick="openEditScheduleModal(\''+sc.id+'\')">✎ Remarcar</button>' +
           '<button class="btn small ghost" onclick="openScheduleInGCalUrl(\''+sc.id+'\')" title="Abrir diretamente no aplicativo Google Agenda">📅 Agenda</button>' +
           '<button class="btn small danger" onclick="cancelScheduleStatus(\''+sc.id+'\')" title="Marcar como Cancelado e recalcular rota do dia">✕ Cancelar</button>' +
@@ -17913,6 +18100,8 @@ async function saveSetup(){
   if(topBackBtn) topBackBtn.classList.add('hidden');
   var boxSheet = document.getElementById('boxUserSpreadsheetLink');
   if(boxSheet) boxSheet.classList.add('hidden');
+  var sigCfgBoxCancel = document.getElementById('signatureConfigBox');
+  if(sigCfgBoxCancel) sigCfgBoxCancel.classList.add('hidden');
   document.getElementById('setupScreen').classList.add('hidden');
   document.getElementById('mainScreen').classList.remove('hidden');
   document.getElementById('fab').classList.remove('hidden');
@@ -18224,6 +18413,11 @@ function openSettings(){
   document.getElementById('setupCancelBtn').classList.remove('hidden');
   document.getElementById('backupBox').classList.remove('hidden');
   document.getElementById('diagBox').classList.remove('hidden');
+  var sigCfgBox = document.getElementById('signatureConfigBox');
+  if(sigCfgBox){
+    sigCfgBox.classList.remove('hidden');
+    if(typeof renderSignatureConfigPreview === 'function') renderSignatureConfigPreview();
+  }
   var lgpdSecBox = document.getElementById('lgpdSecurityBox');
   if(lgpdSecBox) lgpdSecBox.classList.remove('hidden');
   var lgpdConsentBox = document.getElementById('setupLgpdConsentBox');
@@ -18319,6 +18513,8 @@ function cancelSetup(fromPopstate){
   if(topBackBtn) topBackBtn.classList.add('hidden');
   var boxSheet = document.getElementById('boxUserSpreadsheetLink');
   if(boxSheet) boxSheet.classList.add('hidden');
+  var sigCfgBoxCancel = document.getElementById('signatureConfigBox');
+  if(sigCfgBoxCancel) sigCfgBoxCancel.classList.add('hidden');
   document.getElementById('setupScreen').classList.add('hidden');
   document.getElementById('setupError').classList.add('hidden');
   document.getElementById('mainScreen').classList.remove('hidden');
@@ -18448,6 +18644,914 @@ async function importBackup(ev){
     }
   };
   reader.readAsText(file);
+}
+
+/* ============================================================
+   FASE 2.1: TEMPLATES DE WHATSAPP EM 1 TOQUE (wa.me)
+   ============================================================ */
+function normalizeBrWhatsAppPhone(phone){
+  var digits = (typeof onlyDigits === 'function') ? onlyDigits(phone) : String(phone || '').replace(/\D+/g, '');
+  if(!digits || digits.length < 10) return '';
+  if(digits.indexOf('55') === 0 && digits.length >= 12) return digits;
+  return '55' + digits;
+}
+
+function getWhatsAppTemplates(){
+  return [
+    { key: 'lembrete', icon: '📅', label: 'Lembrete de sessão' },
+    { key: 'a_caminho', icon: '🚗', label: 'Estou a caminho' },
+    { key: 'cobranca', icon: '💰', label: 'Lembrete de pagamento' },
+    { key: 'remarcar', icon: '🔄', label: 'Remarcar horário' },
+    { key: 'pos_sessao', icon: '🌿', label: 'Pós-atendimento' },
+    { key: 'livre', icon: '💬', label: 'Conversa livre' }
+  ];
+}
+
+function renderWhatsAppTemplateMessage(templateKey, ctx){
+  var info = ctx || {};
+  var rawName = String(info.patientName || '').trim();
+  var firstName = rawName ? rawName.split(/\s+/)[0] : 'paciente';
+  var dataBr = info.data ? ((/^\d{4}-\d{2}-\d{2}$/.test(info.data) && typeof formatDateBR === 'function') ? formatDateBR(info.data) : String(info.data)) : '';
+  var horaTxt = info.hora ? (' às ' + String(info.hora).trim()) : '';
+  var valorNum = (info.valor !== undefined && info.valor !== null && info.valor !== '') ? parseValor(info.valor) : 0;
+  var valorTxt = valorNum > 0 ? (' no valor de ' + ((typeof formatMoney === 'function') ? formatMoney(valorNum) : ('R$ ' + valorNum.toFixed(2).replace('.', ',')))) : '';
+  var pixTxt = info.pixKey ? ('\nChave Pix: ' + String(info.pixKey).trim()) : '';
+
+  if(templateKey === 'lembrete'){
+    var quando = dataBr ? ('no dia ' + dataBr + horaTxt) : ('em breve' + horaTxt);
+    return 'Olá ' + firstName + '! Tudo bem? Passando para confirmar nosso atendimento de fisioterapia ' + quando + '. Qualquer imprevisto, pode me avisar por aqui. Até lá!';
+  }
+  if(templateKey === 'a_caminho'){
+    return 'Olá ' + firstName + '! Já estou saindo para o nosso atendimento de hoje' + horaTxt + '. Chego em breve!';
+  }
+  if(templateKey === 'cobranca'){
+    var refTxt = dataBr ? (' do dia ' + dataBr) : '';
+    return 'Olá ' + firstName + '! Tudo bem? Passando apenas para lembrar do acerto referente ao atendimento de fisioterapia' + refTxt + valorTxt + '.' + pixTxt + '\nQualquer dúvida, fico à disposição!';
+  }
+  if(templateKey === 'remarcar'){
+    var refRem = dataBr ? (' do dia ' + dataBr + horaTxt) : horaTxt;
+    return 'Olá ' + firstName + '! Tudo bem? Precisamos ajustar o horário do nosso atendimento' + refRem + '. Qual dia e horário ficam melhores para você?';
+  }
+  if(templateKey === 'pos_sessao'){
+    return 'Olá ' + firstName + '! Tudo bem? Como você está se sentindo após o nosso último atendimento? Se tiver qualquer dúvida sobre as orientações, pode me chamar por aqui.';
+  }
+  return '';
+}
+
+function buildWhatsAppTemplateUrl(phone, message){
+  var fullPhone = normalizeBrWhatsAppPhone(phone);
+  if(!fullPhone) return '';
+  var msg = String(message || '').trim();
+  return msg
+    ? ('https://wa.me/' + fullPhone + '?text=' + encodeURIComponent(msg))
+    : ('https://wa.me/' + fullPhone);
+}
+
+var _waModalState = null;
+
+function closeWhatsAppTemplateModal(){
+  var ov = document.getElementById('waTemplateOverlay');
+  if(ov) ov.remove();
+  _waModalState = null;
+}
+
+function selectWhatsAppTemplateKey(key){
+  if(!_waModalState) return;
+  _waModalState.selectedKey = key;
+  var msg = renderWhatsAppTemplateMessage(key, _waModalState.ctx);
+  var ta = document.getElementById('waTplPreview');
+  if(ta) ta.value = msg;
+  var chips = document.querySelectorAll('#waTemplateOverlay .wa-tpl-chip');
+  for(var i = 0; i < chips.length; i++){
+    var k = chips[i].getAttribute('data-tpl-key');
+    chips[i].classList.toggle('active', k === key);
+  }
+}
+
+function copyWhatsAppTemplatePreview(){
+  var ta = document.getElementById('waTplPreview');
+  var txt = ta ? ta.value.trim() : '';
+  if(!txt){
+    if(typeof showToast === 'function') showToast('Digite ou selecione uma mensagem para copiar.', 'info');
+    return;
+  }
+  if(navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
+    navigator.clipboard.writeText(txt).then(function(){
+      if(typeof showToast === 'function') showToast('Mensagem copiada!', 'ok');
+    }).catch(function(){
+      if(ta){ ta.select(); try { document.execCommand('copy'); } catch(e){} }
+      if(typeof showToast === 'function') showToast('Mensagem copiada!', 'ok');
+    });
+  } else {
+    if(ta){ ta.select(); try { document.execCommand('copy'); } catch(e){} }
+    if(typeof showToast === 'function') showToast('Mensagem copiada!', 'ok');
+  }
+}
+
+function sendWhatsAppTemplateFromModal(){
+  if(!_waModalState) return;
+  var ta = document.getElementById('waTplPreview');
+  var msg = ta ? ta.value.trim() : '';
+  var url = buildWhatsAppTemplateUrl(_waModalState.phone, msg);
+  if(!url){
+    if(typeof showToast === 'function') showToast('Paciente sem telefone válido. Use "Copiar texto".', 'info');
+    return;
+  }
+  window.open(url, '_blank', 'noopener');
+  closeWhatsAppTemplateModal();
+}
+
+function openWhatsAppTemplateModal(opts){
+  closeWhatsAppTemplateModal();
+  var o = opts || {};
+  var pObj = null;
+  var scObj = null;
+  var entObj = null;
+
+  if(o.scheduleId && Array.isArray(schedules)){
+    scObj = schedules.find(function(x){ return String(x.id) === String(o.scheduleId); }) || null;
+  }
+  if(o.entryId && Array.isArray(entries)){
+    entObj = entries.find(function(x){ return String(x.id) === String(o.entryId); }) || null;
+  }
+  if(o.patientId && Array.isArray(patients)){
+    pObj = patients.find(function(x){ return String(x.id) === String(o.patientId); }) || null;
+  }
+  if(!pObj && scObj && typeof getSchedulePatientObj === 'function'){
+    pObj = getSchedulePatientObj(scObj);
+  }
+  if(!pObj && entObj && Array.isArray(patients)){
+    pObj = patients.find(function(x){
+      return (typeof normName === 'function')
+        ? (normName(x.nome) === normName(entObj.nome) || normName(x.nomeFantasia) === normName(entObj.nome))
+        : (x.nome === entObj.nome);
+    }) || null;
+  }
+
+  var dispName = o.patientName
+    || (pObj && typeof getPatientDisplayName === 'function' ? getPatientDisplayName(pObj) : '')
+    || (scObj && scObj.pacienteNome)
+    || (entObj && entObj.nome)
+    || 'Paciente';
+  var phone = o.phone || (pObj && pObj.telefone) || '';
+  var ctxData = o.data || (scObj && scObj.data) || (entObj && entObj.data) || '';
+  var ctxHora = o.hora || (scObj && scObj.hora) || (entObj && entObj.hora) || '';
+  var ctxValor = (o.valor !== undefined) ? o.valor : (entObj ? entObj.valor : (scObj ? scObj.valor : (pObj ? pObj.valorPadrao : 0)));
+  var defKey = o.defaultTemplate || (entObj ? 'cobranca' : (scObj ? 'lembrete' : 'lembrete'));
+
+  _waModalState = {
+    phone: phone,
+    selectedKey: defKey,
+    ctx: {
+      patientName: dispName,
+      data: ctxData,
+      hora: ctxHora,
+      valor: ctxValor,
+      pixKey: (config && config.providerContact) ? '' : ''
+    }
+  };
+
+  var hasPhone = Boolean(normalizeBrWhatsAppPhone(phone));
+  var templates = getWhatsAppTemplates();
+  var chipsHtml = templates.map(function(t){
+    return '<button type="button" class="wa-tpl-chip' + (t.key === defKey ? ' active' : '') + '" data-tpl-key="' + t.key + '" onclick="selectWhatsAppTemplateKey(\'' + t.key + '\')">' +
+      '<span>' + t.icon + '</span><span>' + escapeHtml(t.label) + '</span>' +
+    '</button>';
+  }).join('');
+
+  var initialMsg = renderWhatsAppTemplateMessage(defKey, _waModalState.ctx);
+  var ov = document.createElement('div');
+  ov.id = 'waTemplateOverlay';
+  ov.className = 'qs-overlay';
+  ov.onclick = function(ev){ if(ev.target === ov) closeWhatsAppTemplateModal(); };
+  ov.innerHTML =
+    '<div class="pdf-ed-card" role="dialog" aria-modal="true" style="max-width:500px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px;">' +
+        '<div>' +
+          '<h3 style="margin:0;font-size:16px;color:#15803d;">💬 Mensagem Rápida · WhatsApp</h3>' +
+          '<div style="font-size:12px;color:var(--ink-soft);margin-top:2px;">' + escapeHtml(dispName) + (phone ? (' · ' + escapeHtml(phone)) : ' · sem telefone cadastrado') + '</div>' +
+        '</div>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 9px;" onclick="closeWhatsAppTemplateModal()">✕</button>' +
+      '</div>' +
+      '<div class="wa-tpl-grid">' + chipsHtml + '</div>' +
+      '<label style="display:block;font-size:11.5px;font-weight:700;color:var(--ink);margin-bottom:4px;">Prévia editável da mensagem</label>' +
+      '<textarea id="waTplPreview" rows="4" style="width:100%;border-radius:10px;border:1px solid var(--line-strong);padding:9px;font-size:13px;font-family:inherit;background:var(--bg);color:var(--ink);" placeholder="Escreva ou escolha um modelo acima...">' + escapeHtml(initialMsg) + '</textarea>' +
+      (!hasPhone ? '<div style="font-size:11.5px;color:#b45309;margin-top:6px;">⚠️ Este paciente não possui telefone válido cadastrado. Você ainda pode copiar a mensagem abaixo.</div>' : '') +
+      '<div class="btn-row" style="margin-top:12px;">' +
+        '<button type="button" class="btn ghost small" style="width:auto;" onclick="copyWhatsAppTemplatePreview()">📋 Copiar texto</button>' +
+        '<button type="button" class="btn primary" id="waTplSendBtn" style="flex:1;background:#16a34a;border-color:#15803d;" ' + (hasPhone ? '' : 'disabled') + ' onclick="sendWhatsAppTemplateFromModal()">💬 Abrir no WhatsApp</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(ov);
+}
+
+/* ============================================================
+   FASE 2.2: ASSINATURA DIGITAL DESENHADA NO DEDO (PDFs)
+   ============================================================ */
+var SIGNATURE_STORAGE_KEY = 'ff_signature_data_url';
+var _sigPadCtx = null;
+var _sigPadCanvas = null;
+var _sigPadDrawing = false;
+var _sigPadHasStroke = false;
+var _sigPadColor = '#1e293b';
+var _sigPadOnSaveCb = null;
+
+function getSavedSignatureDataUrl(){
+  if(config && config.signatureDataUrl && String(config.signatureDataUrl).indexOf('data:image/') === 0){
+    return String(config.signatureDataUrl);
+  }
+  try {
+    var raw = localStorage.getItem(SIGNATURE_STORAGE_KEY) || '';
+    if(raw && raw.indexOf('data:image/') === 0) return raw;
+  } catch(e){}
+  return '';
+}
+
+function renderSignatureConfigPreview(){
+  var box = document.getElementById('cfgSignaturePreview');
+  var rmBtn = document.getElementById('cfgSignatureRemoveBtn');
+  if(!box) return;
+  var dataUrl = getSavedSignatureDataUrl();
+  if(dataUrl){
+    box.innerHTML = '<img src="' + dataUrl + '" alt="Assinatura digital salva">';
+    if(rmBtn) rmBtn.classList.remove('hidden');
+  } else {
+    box.innerHTML = '<span style="font-size:12px;color:var(--ink-soft);">Nenhuma assinatura cadastrada ainda.</span>';
+    if(rmBtn) rmBtn.classList.add('hidden');
+  }
+}
+
+function saveSignatureDataUrl(dataUrl){
+  var clean = String(dataUrl || '').trim();
+  if(clean && clean.indexOf('data:image/') !== 0) return false;
+  if(!config) config = {};
+  config.signatureDataUrl = clean;
+  try {
+    if(clean) localStorage.setItem(SIGNATURE_STORAGE_KEY, clean);
+    else localStorage.removeItem(SIGNATURE_STORAGE_KEY);
+    localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+  } catch(e){}
+  renderSignatureConfigPreview();
+  if(typeof postAction === 'function' && typeof scriptUrl === 'function' && scriptUrl()){
+    postAction({
+      action: 'save_config',
+      config: { AssinaturaDigital: clean }
+    }).catch(function(){});
+  }
+  return true;
+}
+
+function clearSavedSignatureDataUrl(){
+  if(!confirm('Remover sua assinatura digital salva? Os próximos PDFs sairão sem assinatura manuscrita.')) return;
+  saveSignatureDataUrl('');
+  if(typeof showToast === 'function') showToast('Assinatura removida.', 'info');
+}
+
+function closeSignaturePadModal(){
+  var ov = document.getElementById('signaturePadOverlay');
+  if(ov) ov.remove();
+  _sigPadCtx = null;
+  _sigPadCanvas = null;
+  _sigPadDrawing = false;
+  _sigPadHasStroke = false;
+  _sigPadOnSaveCb = null;
+}
+
+function setSignaturePadColor(hex, btnEl){
+  _sigPadColor = hex || '#1e293b';
+  if(_sigPadCtx) _sigPadCtx.strokeStyle = _sigPadColor;
+  var btns = document.querySelectorAll('#signaturePadOverlay .sig-color-btn');
+  for(var i = 0; i < btns.length; i++){
+    btns[i].classList.toggle('active', btns[i] === btnEl);
+  }
+}
+
+function clearSignaturePadCanvas(){
+  if(!_sigPadCtx || !_sigPadCanvas) return;
+  _sigPadCtx.clearRect(0, 0, _sigPadCanvas.width, _sigPadCanvas.height);
+  _sigPadHasStroke = false;
+}
+
+function trimCanvasSignatureToDataUrl(canvas){
+  if(!canvas || typeof canvas.getContext !== 'function') return '';
+  var w = canvas.width, h = canvas.height;
+  var ctx = canvas.getContext('2d');
+  var img = ctx.getImageData(0, 0, w, h);
+  var data = img.data;
+  var minX = w, minY = h, maxX = -1, maxY = -1;
+  for(var y = 0; y < h; y++){
+    for(var x = 0; x < w; x++){
+      var alpha = data[(y * w + x) * 4 + 3];
+      if(alpha > 15){
+        if(x < minX) minX = x;
+        if(y < minY) minY = y;
+        if(x > maxX) maxX = x;
+        if(y > maxY) maxY = y;
+      }
+    }
+  }
+  if(maxX < minX || maxY < minY) return '';
+  var pad = 10;
+  var sx = Math.max(0, minX - pad);
+  var sy = Math.max(0, minY - pad);
+  var sw = Math.min(w - sx, (maxX - minX) + pad * 2);
+  var sh = Math.min(h - sy, (maxY - minY) + pad * 2);
+
+  var maxOutW = 360;
+  var scale = sw > maxOutW ? (maxOutW / sw) : 1;
+  var outCanvas = document.createElement('canvas');
+  outCanvas.width = Math.max(1, Math.round(sw * scale));
+  outCanvas.height = Math.max(1, Math.round(sh * scale));
+  var outCtx = outCanvas.getContext('2d');
+  outCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, outCanvas.width, outCanvas.height);
+  return outCanvas.toDataURL('image/png');
+}
+
+function saveSignatureFromPad(){
+  if(!_sigPadCanvas || !_sigPadHasStroke){
+    if(typeof showToast === 'function') showToast('Desenhe sua assinatura antes de salvar.', 'info');
+    return;
+  }
+  var dataUrl = trimCanvasSignatureToDataUrl(_sigPadCanvas);
+  if(!dataUrl){
+    if(typeof showToast === 'function') showToast('Desenhe sua assinatura antes de salvar.', 'info');
+    return;
+  }
+  var cb = _sigPadOnSaveCb;
+  saveSignatureDataUrl(dataUrl);
+  closeSignaturePadModal();
+  if(typeof showToast === 'function') showToast('Assinatura digital salva! Será aplicada nos seus PDFs.', 'ok');
+  if(typeof cb === 'function') cb(dataUrl);
+}
+
+function openSignaturePadModal(onSaveCallback){
+  closeSignaturePadModal();
+  _sigPadOnSaveCb = (typeof onSaveCallback === 'function') ? onSaveCallback : null;
+  _sigPadColor = '#1e293b';
+  _sigPadHasStroke = false;
+
+  var ov = document.createElement('div');
+  ov.id = 'signaturePadOverlay';
+  ov.className = 'qs-overlay';
+  ov.onclick = function(ev){ if(ev.target === ov) closeSignaturePadModal(); };
+  ov.innerHTML =
+    '<div class="pdf-ed-card" role="dialog" aria-modal="true" style="max-width:520px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px;">' +
+        '<h3 style="margin:0;font-size:16px;color:var(--primary-deep);">✍️ Assinatura Digital</h3>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 9px;" onclick="closeSignaturePadModal()">✕</button>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">' +
+        '<span style="font-size:12px;color:var(--ink-soft);">Assine no quadro abaixo com o dedo ou mouse:</span>' +
+        '<div style="display:flex;align-items:center;gap:6px;">' +
+          '<span style="font-size:11px;color:var(--ink-soft);">Cor:</span>' +
+          '<button type="button" class="sig-color-btn active" style="background:#1e293b;" title="Preto" onclick="setSignaturePadColor(\'#1e293b\', this)"></button>' +
+          '<button type="button" class="sig-color-btn" style="background:#1d4ed8;" title="Azul caneta" onclick="setSignaturePadColor(\'#1d4ed8\', this)"></button>' +
+          '<button type="button" class="sig-color-btn" style="background:#8F3F20;" title="Terracota" onclick="setSignaturePadColor(\'#8F3F20\', this)"></button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="sig-pad-wrap">' +
+        '<canvas id="sigPadCanvas" class="sig-pad-canvas" width="520" height="190"></canvas>' +
+        '<div class="sig-pad-guide"></div>' +
+        '<div class="sig-pad-hint">Assine acima desta linha</div>' +
+      '</div>' +
+      '<div class="btn-row" style="margin-top:12px;">' +
+        '<button type="button" class="btn ghost small" style="width:auto;" onclick="clearSignaturePadCanvas()">🧹 Limpar</button>' +
+        '<button type="button" class="btn ghost small" style="width:auto;" onclick="closeSignaturePadModal()">Cancelar</button>' +
+        '<button type="button" class="btn primary" style="flex:1;" onclick="saveSignatureFromPad()">💾 Salvar Assinatura</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(ov);
+
+  var canvas = document.getElementById('sigPadCanvas');
+  if(!canvas) return;
+  _sigPadCanvas = canvas;
+  var ctx = canvas.getContext('2d');
+  _sigPadCtx = ctx;
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = _sigPadColor;
+
+  function getPos(e){
+    var rect = canvas.getBoundingClientRect();
+    var clientX = (e.touches && e.touches.length) ? e.touches[0].clientX : e.clientX;
+    var clientY = (e.touches && e.touches.length) ? e.touches[0].clientY : e.clientY;
+    var scaleX = rect.width ? (canvas.width / rect.width) : 1;
+    var scaleY = rect.height ? (canvas.height / rect.height) : 1;
+    return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+  }
+  function startDraw(e){
+    if(e.cancelable) e.preventDefault();
+    _sigPadDrawing = true;
+    _sigPadHasStroke = true;
+    var pt = getPos(e);
+    ctx.strokeStyle = _sigPadColor;
+    ctx.beginPath();
+    ctx.moveTo(pt.x, pt.y);
+  }
+  function moveDraw(e){
+    if(!_sigPadDrawing) return;
+    if(e.cancelable) e.preventDefault();
+    var pt = getPos(e);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+  }
+  function endDraw(){
+    _sigPadDrawing = false;
+  }
+  canvas.addEventListener('pointerdown', startDraw);
+  canvas.addEventListener('pointermove', moveDraw);
+  canvas.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('pointerleave', endDraw);
+  canvas.addEventListener('touchstart', startDraw, { passive: false });
+  canvas.addEventListener('touchmove', moveDraw, { passive: false });
+  canvas.addEventListener('touchend', endDraw);
+}
+
+/* ============================================================
+   FASE 2.3: IMPORTADOR VISUAL DE PLANILHA CSV / EXCEL (PACIENTES)
+   ============================================================ */
+var PATIENT_IMPORT_FIELDS = [
+  { key: '', label: '— Ignorar coluna —' },
+  { key: 'nome', label: 'Nome completo *' },
+  { key: 'nomeFantasia', label: 'Apelido / Nome social' },
+  { key: 'telefone', label: 'Telefone / WhatsApp' },
+  { key: 'valorPadrao', label: 'Valor padrão da sessão (R$)' },
+  { key: 'formaPagamento', label: 'Forma de pagamento' },
+  { key: 'frequenciaSemanal', label: 'Frequência semanal' },
+  { key: 'endereco', label: 'Endereço' },
+  { key: 'bairro', label: 'Bairro' },
+  { key: 'cidade', label: 'Cidade' },
+  { key: 'documento', label: 'CPF / RG' },
+  { key: 'dataNascimento', label: 'Data de nascimento' },
+  { key: 'contato02', label: 'Contato de emergência' },
+  { key: 'diagClinico', label: 'Diagnóstico clínico (CID)' },
+  { key: 'diagFuncional', label: 'Diagnóstico funcional' },
+  { key: 'objetivos', label: 'Objetivos terapêuticos' }
+];
+
+function detectCsvDelimiter(text){
+  var sample = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).find(function(l){ return l.trim().length > 0; }) || '';
+  var counts = {
+    ';': (sample.match(/;/g) || []).length,
+    ',': (sample.match(/,/g) || []).length,
+    '\t': (sample.match(/\t/g) || []).length
+  };
+  if(counts['\t'] >= counts[';'] && counts['\t'] >= counts[','] && counts['\t'] > 0) return '\t';
+  if(counts[';'] >= counts[','] && counts[';'] > 0) return ';';
+  return ',';
+}
+
+function parseCsvText(rawText, forcedDelimiter){
+  var text = String(rawText || '').replace(/^\uFEFF/, '');
+  if(!text.trim()) return [];
+  var delim = forcedDelimiter || detectCsvDelimiter(text);
+  var rows = [];
+  var row = [];
+  var cell = '';
+  var inQuotes = false;
+
+  for(var i = 0; i < text.length; i++){
+    var ch = text[i];
+    if(inQuotes){
+      if(ch === '"'){
+        if(text[i + 1] === '"'){
+          cell += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+    } else {
+      if(ch === '"'){
+        inQuotes = true;
+      } else if(ch === delim){
+        row.push(cell.trim());
+        cell = '';
+      } else if(ch === '\r'){
+        if(text[i + 1] === '\n') i++;
+        row.push(cell.trim());
+        if(row.some(function(c){ return c !== ''; })) rows.push(row);
+        row = [];
+        cell = '';
+      } else if(ch === '\n'){
+        row.push(cell.trim());
+        if(row.some(function(c){ return c !== ''; })) rows.push(row);
+        row = [];
+        cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+  }
+  if(cell.length > 0 || row.length > 0){
+    row.push(cell.trim());
+    if(row.some(function(c){ return c !== ''; })) rows.push(row);
+  }
+  return rows;
+}
+
+async function parseXlsxArrayBuffer(arrayBuffer){
+  var bytes = new Uint8Array(arrayBuffer);
+  var dv = new DataView(arrayBuffer);
+  var entriesMap = {};
+  var offset = 0;
+  // Lê entradas locais de ZIP (suporta método 0 stored e método 8 deflate via DecompressionStream)
+  while(offset + 30 <= bytes.length){
+    if(dv.getUint32(offset, true) !== 0x04034b50) break;
+    var flags = dv.getUint16(offset + 6, true);
+    var method = dv.getUint16(offset + 8, true);
+    var compSize = dv.getUint32(offset + 18, true);
+    var nameLen = dv.getUint16(offset + 26, true);
+    var extraLen = dv.getUint16(offset + 28, true);
+    var nameBytes = bytes.slice(offset + 30, offset + 30 + nameLen);
+    var fileName = new TextDecoder('utf-8').decode(nameBytes);
+    var dataStart = offset + 30 + nameLen + extraLen;
+    if((flags & 0x08) && compSize === 0){
+      throw new Error('Este arquivo .xlsx usa cabeçalho estendido. Salve-o como .csv no Excel/Google Sheets e importe aqui.');
+    }
+    var compSlice = bytes.slice(dataStart, dataStart + compSize);
+    if(fileName === 'xl/sharedStrings.xml' || /^xl\/worksheets\/sheet\d+\.xml$/i.test(fileName)){
+      var rawXmlBytes = compSlice;
+      if(method === 8){
+        if(typeof DecompressionStream !== 'function'){
+          throw new Error('Seu navegador não suporta descompressão direta de .xlsx. Salve a planilha como .csv e importe aqui.');
+        }
+        var ds = new DecompressionStream('deflate-raw');
+        var writer = ds.writable.getWriter();
+        writer.write(compSlice);
+        writer.close();
+        var abOut = await new Response(ds.readable).arrayBuffer();
+        rawXmlBytes = new Uint8Array(abOut);
+      } else if(method !== 0){
+        throw new Error('Compressão .xlsx não suportada. Salve como .csv e importe aqui.');
+      }
+      entriesMap[fileName] = new TextDecoder('utf-8').decode(rawXmlBytes);
+    }
+    offset = dataStart + compSize;
+  }
+
+  var sheetKey = entriesMap['xl/worksheets/sheet1.xml']
+    ? 'xl/worksheets/sheet1.xml'
+    : Object.keys(entriesMap).find(function(k){ return /^xl\/worksheets\/sheet\d+\.xml$/i.test(k); });
+  if(!sheetKey) throw new Error('Não foi possível ler a planilha .xlsx. Exporte como .csv no Excel/Google Sheets.');
+
+  var parser = new DOMParser();
+  var sharedStrings = [];
+  if(entriesMap['xl/sharedStrings.xml']){
+    var ssDoc = parser.parseFromString(entriesMap['xl/sharedStrings.xml'], 'application/xml');
+    var siNodes = ssDoc.getElementsByTagName('si');
+    for(var s = 0; s < siNodes.length; s++){
+      sharedStrings.push((siNodes[s].textContent || '').trim());
+    }
+  }
+
+  function colLettersToIndex(letters){
+    var idx = 0;
+    for(var c = 0; c < letters.length; c++){
+      idx = idx * 26 + (letters.charCodeAt(c) - 64);
+    }
+    return Math.max(0, idx - 1);
+  }
+
+  var shDoc = parser.parseFromString(entriesMap[sheetKey], 'application/xml');
+  var rowNodes = shDoc.getElementsByTagName('row');
+  var outRows = [];
+  for(var r = 0; r < rowNodes.length; r++){
+    var cells = rowNodes[r].getElementsByTagName('c');
+    var rowArr = [];
+    for(var ci = 0; ci < cells.length; ci++){
+      var cEl = cells[ci];
+      var ref = cEl.getAttribute('r') || '';
+      var colMatch = ref.match(/^([A-Z]+)/i);
+      var colIdx = colMatch ? colLettersToIndex(colMatch[1].toUpperCase()) : ci;
+      var cType = cEl.getAttribute('t') || '';
+      var vEl = cEl.getElementsByTagName('v')[0];
+      var isEl = cEl.getElementsByTagName('is')[0];
+      var val = '';
+      if(cType === 's' && vEl){
+        val = sharedStrings[parseInt(vEl.textContent, 10)] || '';
+      } else if(cType === 'inlineStr' && isEl){
+        val = (isEl.textContent || '').trim();
+      } else if(vEl){
+        val = (vEl.textContent || '').trim();
+      }
+      while(rowArr.length <= colIdx) rowArr.push('');
+      rowArr[colIdx] = val;
+    }
+    if(rowArr.some(function(x){ return String(x).trim() !== ''; })){
+      outRows.push(rowArr);
+    }
+  }
+  return outRows;
+}
+
+function autoMapPatientColumns(headers){
+  function cleanHdr(h){
+    return String(h || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  var used = {};
+  return (headers || []).map(function(h){
+    var n = cleanHdr(h);
+    var field = '';
+    if(/apelido|fantasia|social/.test(n)) field = 'nomeFantasia';
+    else if(/emergencia|contato 2|contato 02|familiar/.test(n)) field = 'contato02';
+    else if(/^(nome|paciente|cliente|nome completo|patient|name)$/.test(n) || (n.indexOf('nome') !== -1 && n.indexOf('responsavel') === -1)) field = 'nome';
+    else if(/whats|tel|cel|fone|phone|contato/.test(n)) field = 'telefone';
+    else if(/valor|preco|honorario|sessao|mensalidade|price/.test(n)) field = 'valorPadrao';
+    else if(/pagamento|pagto|pix|forma/.test(n)) field = 'formaPagamento';
+    else if(/freq|seman|vezes/.test(n)) field = 'frequenciaSemanal';
+    else if(/enderec|rua|logradouro|av |avenida|address/.test(n)) field = 'endereco';
+    else if(/bairro|setor/.test(n)) field = 'bairro';
+    else if(/cidade|municip|city/.test(n)) field = 'cidade';
+    else if(/cpf|rg|doc/.test(n)) field = 'documento';
+    else if(/nasc|aniver|birth|^dn$/.test(n)) field = 'dataNascimento';
+    else if(/funcional|queixa|cinesio/.test(n)) field = 'diagFuncional';
+    else if(/diag|cid|patolog/.test(n)) field = 'diagClinico';
+    else if(/objetiv|meta/.test(n)) field = 'objetivos';
+
+    if(field && used[field]) field = '';
+    if(field) used[field] = true;
+    return field;
+  });
+}
+
+function normalizeImportedDate(val){
+  var s = String(val || '').trim();
+  if(!s) return '';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  var br = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);
+  if(br){
+    var d = String(br[1]).padStart(2, '0');
+    var m = String(br[2]).padStart(2, '0');
+    var y = br[3].length === 2 ? ((parseInt(br[3], 10) > 30 ? '19' : '20') + br[3]) : br[3];
+    return y + '-' + m + '-' + d;
+  }
+  return '';
+}
+
+function buildImportedPatientsPreview(headers, dataRows, columnMap, existingPatients, skipDuplicates){
+  var existingNames = {};
+  (existingPatients || []).forEach(function(ep){
+    var key = (typeof normName === 'function') ? normName(ep.nome || '') : String(ep.nome || '').trim().toLowerCase();
+    if(key) existingNames[key] = true;
+  });
+  var seenBatch = {};
+  var results = [];
+  var nowIso = new Date().toISOString();
+
+  (dataRows || []).forEach(function(r, idx){
+    var obj = {
+      id: 'p_imp_' + Date.now().toString(36) + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+      nome: '',
+      nomeFantasia: '',
+      telefone: '',
+      valorPadrao: 0,
+      formaPagamento: '',
+      frequenciaSemanal: '',
+      endereco: '',
+      bairro: '',
+      cidade: '',
+      documento: '',
+      dataNascimento: '',
+      contato02: '',
+      tcle: 'Não',
+      contrato: 'Não',
+      diagClinico: '',
+      diagFuncional: '',
+      objetivos: '',
+      arquivado: 'Não',
+      criadoEm: nowIso
+    };
+    (columnMap || []).forEach(function(fieldKey, colIdx){
+      if(!fieldKey) return;
+      var rawVal = (r && r[colIdx] !== undefined && r[colIdx] !== null) ? String(r[colIdx]).trim() : '';
+      if(!rawVal) return;
+      if(fieldKey === 'valorPadrao'){
+        obj.valorPadrao = (typeof parseValor === 'function') ? parseValor(rawVal) : (parseFloat(rawVal.replace(/[^\d,.-]/g, '').replace(',', '.')) || 0);
+      } else if(fieldKey === 'dataNascimento'){
+        obj.dataNascimento = normalizeImportedDate(rawVal);
+      } else {
+        obj[fieldKey] = rawVal;
+      }
+    });
+
+    if(!obj.nome) return;
+    var normKey = (typeof normName === 'function') ? normName(obj.nome) : obj.nome.toLowerCase().trim();
+    var isDup = Boolean(existingNames[normKey] || seenBatch[normKey]);
+    if(!isDup) seenBatch[normKey] = true;
+    results.push({ patient: obj, isDuplicate: isDup, willImport: !(skipDuplicates && isDup) });
+  });
+
+  return results;
+}
+
+var _csvImportState = null;
+
+function closePatientSpreadsheetImportModal(){
+  var ov = document.getElementById('csvImportOverlay');
+  if(ov) ov.remove();
+  _csvImportState = null;
+}
+
+function downloadPatientCsvTemplate(){
+  var csv = '\uFEFFNome;Telefone;Valor Sessao;Endereco;Bairro;Cidade;CPF;Data Nascimento;Forma Pagamento;Frequencia;Diagnostico\n' +
+    'Maria Oliveira;(11) 99999-1111;180,00;Rua das Flores, 120;Centro;Sao Paulo;123.456.789-00;15/05/1962;Pix;2x/semana;Lombalgia cronica\n' +
+    'Joao Santos;(11) 98888-2222;160,00;Av. Brasil, 450;Jardins;Sao Paulo;987.654.321-11;22/10/1955;Pix;3x/semana;Pos-operatorio joelho\n';
+  var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'modelo_importacao_pacientes_fisioflow.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+}
+
+function loadParsedSpreadsheetIntoImportModal(rows, sourceLabel){
+  if(!rows || rows.length < 2){
+    if(typeof showToast === 'function') showToast('A planilha precisa ter 1 linha de cabeçalho e pelo menos 1 paciente.', 'info');
+    return;
+  }
+  var headers = rows[0].map(function(h, idx){ return String(h || ('Coluna ' + (idx + 1))).trim(); });
+  var dataRows = rows.slice(1).filter(function(r){ return r.some(function(c){ return String(c || '').trim() !== ''; }); });
+  _csvImportState = {
+    sourceLabel: sourceLabel || 'Planilha',
+    headers: headers,
+    dataRows: dataRows,
+    columnMap: autoMapPatientColumns(headers),
+    skipDuplicates: true
+  };
+  renderPatientSpreadsheetImportStep2();
+}
+
+function handleSpreadsheetFileSelected(ev){
+  var file = ev && ev.target && ev.target.files ? ev.target.files[0] : null;
+  if(!file) return;
+  var name = String(file.name || '');
+  if(/\.xlsx$/i.test(name)){
+    var frBin = new FileReader();
+    frBin.onload = async function(e){
+      try {
+        var rows = await parseXlsxArrayBuffer(e.target.result);
+        loadParsedSpreadsheetIntoImportModal(rows, name);
+      } catch(err){
+        if(typeof showError === 'function') showError(err.message || 'Erro ao ler arquivo .xlsx');
+      }
+    };
+    frBin.readAsArrayBuffer(file);
+  } else {
+    var frTxt = new FileReader();
+    frTxt.onload = function(e){
+      var txt = String(e.target.result || '');
+      var rows = parseCsvText(txt);
+      loadParsedSpreadsheetIntoImportModal(rows, name);
+    };
+    frTxt.readAsText(file, 'UTF-8');
+  }
+}
+
+function handleSpreadsheetPasteText(){
+  var ta = document.getElementById('csvImpPasteArea');
+  var raw = ta ? ta.value : '';
+  if(!raw || !raw.trim()){
+    if(typeof showToast === 'function') showToast('Cole os dados da planilha (com cabeçalho) primeiro.', 'info');
+    return;
+  }
+  var rows = parseCsvText(raw);
+  loadParsedSpreadsheetIntoImportModal(rows, 'Texto colado');
+}
+
+function onImportColumnMapChange(colIdx, newField){
+  if(!_csvImportState) return;
+  _csvImportState.columnMap[colIdx] = newField;
+  renderPatientSpreadsheetImportStep2();
+}
+
+function onImportSkipDuplicatesToggle(checked){
+  if(!_csvImportState) return;
+  _csvImportState.skipDuplicates = !!checked;
+  renderPatientSpreadsheetImportStep2();
+}
+
+function renderPatientSpreadsheetImportStep2(){
+  var body = document.getElementById('csvImpBody');
+  if(!body || !_csvImportState) return;
+  var st = _csvImportState;
+  var previewItems = buildImportedPatientsPreview(st.headers, st.dataRows, st.columnMap, patients, st.skipDuplicates);
+  var toImportCount = previewItems.filter(function(x){ return x.willImport; }).length;
+  var dupCount = previewItems.filter(function(x){ return x.isDuplicate; }).length;
+  var hasNameMapped = st.columnMap.indexOf('nome') !== -1;
+
+  var mapHtml = st.headers.map(function(h, idx){
+    var cur = st.columnMap[idx] || '';
+    var optsHtml = PATIENT_IMPORT_FIELDS.map(function(f){
+      return '<option value="' + f.key + '"' + (f.key === cur ? ' selected' : '') + '>' + escapeHtml(f.label) + '</option>';
+    }).join('');
+    var sampleVal = (st.dataRows[0] && st.dataRows[0][idx]) ? String(st.dataRows[0][idx]).slice(0, 28) : '';
+    return '<div class="csv-imp-map-item">' +
+      '<label title="' + escapeHtml(h) + '">' + escapeHtml(h) + (sampleVal ? ' <span style="font-weight:400;color:var(--ink-soft);">(' + escapeHtml(sampleVal) + ')</span>' : '') + '</label>' +
+      '<select onchange="onImportColumnMapChange(' + idx + ', this.value)">' + optsHtml + '</select>' +
+    '</div>';
+  }).join('');
+
+  var prevRowsHtml = previewItems.slice(0, 15).map(function(it){
+    var p = it.patient;
+    var statusTxt = it.isDuplicate ? (st.skipDuplicates ? 'Ignorado (já existe)' : 'Duplicado (será criado)') : 'Novo ✓';
+    return '<tr class="' + (it.isDuplicate && st.skipDuplicates ? 'is-dup-row' : '') + '">' +
+      '<td><strong>' + escapeHtml(p.nome) + '</strong></td>' +
+      '<td>' + escapeHtml(p.telefone || '—') + '</td>' +
+      '<td>' + (p.valorPadrao > 0 ? formatMoney(p.valorPadrao) : '—') + '</td>' +
+      '<td>' + escapeHtml(p.bairro || p.cidade || '—') + '</td>' +
+      '<td>' + escapeHtml(statusTxt) + '</td>' +
+    '</tr>';
+  }).join('');
+
+  body.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+      '<span style="font-size:12px;font-weight:700;color:var(--ink);">📄 ' + escapeHtml(st.sourceLabel) + ' · ' + st.dataRows.length + ' linha(s) lida(s)</span>' +
+      '<button type="button" class="btn small ghost" style="width:auto;padding:3px 9px;font-size:11px;" onclick="openPatientSpreadsheetImportModal()">↺ Trocar arquivo</button>' +
+    '</div>' +
+    (!hasNameMapped ? '<div style="padding:8px 10px;border-radius:8px;background:#fef2f2;color:#991b1b;font-size:12px;font-weight:600;margin-bottom:8px;">⚠️ Mapeie pelo menos a coluna <strong>Nome completo *</strong> para continuar.</div>' : '') +
+    '<div style="font-size:11.5px;font-weight:700;color:var(--ink-soft);margin-bottom:5px;">1. Confirme o mapeamento automático das colunas:</div>' +
+    '<div class="csv-imp-map-grid">' + mapHtml + '</div>' +
+    '<label style="display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;margin-bottom:8px;cursor:pointer;">' +
+      '<input type="checkbox" ' + (st.skipDuplicates ? 'checked' : '') + ' onchange="onImportSkipDuplicatesToggle(this.checked)" style="width:16px;height:16px;">' +
+      '<span>Ignorar pacientes já cadastrados com o mesmo nome' + (dupCount > 0 ? (' (' + dupCount + ' encontrado' + (dupCount > 1 ? 's' : '') + ')') : '') + '</span>' +
+    '</label>' +
+    '<div style="font-size:11.5px;font-weight:700;color:var(--ink-soft);margin-bottom:4px;">2. Prévia (' + toImportCount + ' paciente' + (toImportCount === 1 ? '' : 's') + ' pronto' + (toImportCount === 1 ? '' : 's') + ' para importar):</div>' +
+    '<div class="csv-imp-table-wrap"><table class="csv-imp-table"><thead><tr><th>Nome</th><th>Telefone</th><th>Valor</th><th>Bairro/Cidade</th><th>Status</th></tr></thead><tbody>' +
+      (prevRowsHtml || '<tr><td colspan="5" style="text-align:center;color:var(--ink-soft);padding:12px;">Nenhum paciente válido mapeado.</td></tr>') +
+    '</tbody></table></div>' +
+    '<div class="btn-row" style="margin-top:8px;">' +
+      '<button type="button" class="btn ghost small" style="width:auto;" onclick="closePatientSpreadsheetImportModal()">Cancelar</button>' +
+      '<button type="button" id="csvImpConfirmBtn" class="btn primary" style="flex:1;" ' + (toImportCount > 0 ? '' : 'disabled') + ' onclick="submitImportedPatients()">🚀 Importar ' + toImportCount + ' paciente' + (toImportCount === 1 ? '' : 's') + '</button>' +
+    '</div>';
+}
+
+async function submitImportedPatients(){
+  if(!_csvImportState) return;
+  var st = _csvImportState;
+  var previewItems = buildImportedPatientsPreview(st.headers, st.dataRows, st.columnMap, patients, st.skipDuplicates);
+  var toImport = previewItems.filter(function(x){ return x.willImport; }).map(function(x){ return x.patient; });
+  if(toImport.length === 0){
+    if(typeof showToast === 'function') showToast('Nenhum paciente novo para importar.', 'info');
+    return;
+  }
+  var btn = document.getElementById('csvImpConfirmBtn');
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ Importando ' + toImport.length + ' paciente(s)...'; }
+  try {
+    await postAction({
+      action: 'bulk_import',
+      pacientes: toImport,
+      atendimentos: [],
+      evolucoes: [],
+      agendamentos: []
+    });
+    closePatientSpreadsheetImportModal();
+    if(typeof loadData === 'function') await loadData();
+    if(typeof renderPatientsTab === 'function') renderPatientsTab();
+    if(typeof showToast === 'function') showToast(toImport.length + ' paciente(s) importado(s) com sucesso!', 'ok');
+  } catch(err){
+    if(btn){ btn.disabled = false; btn.textContent = '🚀 Importar ' + toImport.length + ' paciente(s)'; }
+    if(typeof showError === 'function') showError('Falha ao importar planilha: ' + (err && err.message ? err.message : err));
+  }
+}
+
+function openPatientSpreadsheetImportModal(){
+  closePatientSpreadsheetImportModal();
+  var ov = document.createElement('div');
+  ov.id = 'csvImportOverlay';
+  ov.className = 'qs-overlay';
+  ov.onclick = function(ev){ if(ev.target === ov) closePatientSpreadsheetImportModal(); };
+  ov.innerHTML =
+    '<div class="pdf-ed-card" role="dialog" aria-modal="true" style="max-width:560px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px;">' +
+        '<h3 style="margin:0;font-size:16px;color:var(--primary-deep);">📥 Importar Pacientes (CSV / Excel)</h3>' +
+        '<button type="button" class="btn ghost small" style="width:auto;padding:3px 9px;" onclick="closePatientSpreadsheetImportModal()">✕</button>' +
+      '</div>' +
+      '<div id="csvImpBody">' +
+        '<div class="csv-imp-drop">' +
+          '<div style="font-weight:700;font-size:13px;color:var(--ink);margin-bottom:4px;">Selecione sua planilha de pacientes</div>' +
+          '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:10px;">Aceita arquivos <strong>.csv</strong> (Excel / Google Sheets / Nura) e <strong>.xlsx</strong>. As colunas são reconhecidas automaticamente.</div>' +
+          '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+            '<button type="button" class="btn primary small" style="width:auto;padding:8px 14px;" onclick="document.getElementById(\'csvImpFileInput\').click()">📂 Escolher arquivo (.csv / .xlsx)</button>' +
+            '<button type="button" class="btn ghost small" style="width:auto;padding:8px 12px;" onclick="downloadPatientCsvTemplate()">📄 Baixar modelo (.csv)</button>' +
+          '</div>' +
+          '<input id="csvImpFileInput" type="file" accept=".csv,.tsv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" onchange="handleSpreadsheetFileSelected(event)">' +
+        '</div>' +
+        '<label style="display:block;font-size:11.5px;font-weight:700;color:var(--ink);margin-bottom:4px;">Ou cole diretamente do Excel / Google Sheets (com cabeçalho):</label>' +
+        '<textarea id="csvImpPasteArea" rows="4" style="width:100%;border-radius:10px;border:1px solid var(--line-strong);padding:8px;font-size:12px;font-family:monospace;background:var(--bg);color:var(--ink);" placeholder="Nome;Telefone;Valor;Bairro&#10;Maria Silva;(11) 99999-0000;180;Centro"></textarea>' +
+        '<div class="btn-row" style="margin-top:10px;">' +
+          '<button type="button" class="btn ghost small" style="width:auto;" onclick="closePatientSpreadsheetImportModal()">Cancelar</button>' +
+          '<button type="button" class="btn primary" style="flex:1;" onclick="handleSpreadsheetPasteText()">Continuar com texto colado →</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(ov);
 }
 
 /* ============================================================
