@@ -127,10 +127,11 @@ describe('Demonstrativo de Sessões p/ Conferência (A Receber) em Pagamentos em
     assert.match(savedPdfs[0], /^conferencia_Antônio_Silva_12_2026\.pdf$/);
     const allTexts = pdfCalls.map((c) => c[1]).join(' | ');
     assert.ok(allTexts.includes('Demonstrativo de Sessões · Conferência'));
-    assert.ok(allTexts.includes('Feita · A receber'));
+    assert.ok(allTexts.includes('Realizada'));
     assert.ok(allTexts.includes('01/12/2026') && allTexts.includes('03/12/2026'));
     assert.ok(!allTexts.includes('05/12/2026'));
     assert.ok(allTexts.includes('Não vale como recibo de quitação'));
+    assert.ok(!allTexts.includes('Sessões realizadas com pagamento em aberto — demonstrativo para conferência prévia.'));
 
     ctx._batchPayState.selectedIds = { e1: true };
     const payloadPartial = ctx.getBatchPendingStatementPayload(antonioKey);

@@ -10319,15 +10319,7 @@ function generateBatchPendingStatementPdf(patientKeyOpt){
     doc.text('Referência:', 15, curY);
     doc.setTextColor(58, 42, 32); doc.setFont('helvetica', 'bold');
     doc.text(item.refLabel, 45, curY);
-    curY += 7;
-
-    doc.setFillColor(251, 241, 220);
-    doc.setDrawColor(201, 138, 43);
-    doc.setLineWidth(0.3);
-    doc.rect(15, curY, 180, 9, 'FD');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.8); doc.setTextColor(138, 90, 20);
-    doc.text('Sessões realizadas com pagamento em aberto — demonstrativo para conferência prévia.', 19, curY + 5.8);
-    curY += 14;
+    curY += 10;
 
     var rH = 9;
     doc.setFillColor(accentRgb[0], accentRgb[1], accentRgb[2]);
@@ -10358,7 +10350,7 @@ function generateBatchPendingStatementPdf(patientKeyOpt){
       doc.text(dowTxt, 48, curY + 6);
       doc.text(s.hora || '-', 68, curY + 6);
       doc.setTextColor(138, 90, 20);
-      doc.text('Feita · A receber', 96, curY + 6);
+      doc.text('Realizada', 96, curY + 6);
       doc.setTextColor(58, 42, 32);
       doc.text(formatMoney(s.valor), 191, curY + 6, { align: 'right' });
       curY += rH;
