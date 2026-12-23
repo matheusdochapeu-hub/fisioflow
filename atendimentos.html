@@ -220,6 +220,41 @@
     display:flex;align-items:center;justify-content:space-between;gap:10px;
     padding:9px 11px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xs);
   }
+  .holiday-notif-card{
+    background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);
+    border:1.5px solid #fcd34d;border-left:4px solid #d97706;
+    border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:12px;
+    box-shadow:var(--shadow-soft);
+  }
+  .holiday-notif-head{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    font-size:13px;font-weight:800;color:#92400e;margin-bottom:4px;
+  }
+  .holiday-notif-sub{
+    font-size:11.5px;color:#78350f;line-height:1.4;margin-bottom:8px;
+  }
+  .holiday-notif-list{display:flex;flex-direction:column;gap:6px;}
+  .holiday-notif-item{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    background:rgba(255,255,255,0.92);border:1px solid #fde68a;border-radius:var(--radius-xs);
+    padding:7px 10px;font-size:12.5px;color:var(--ink);
+  }
+  .holiday-status-pill{
+    display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;
+    font-size:10.5px;font-weight:700;white-space:nowrap;
+  }
+  .holiday-status-pill.is-off{background:#fef3c7;color:#92400e;border:1px solid #fcd34d;}
+  .holiday-status-pill.is-work{background:#dbeafe;color:#1e40af;border:1px solid #93c5fd;}
+  .holiday-work-day-card{
+    background:linear-gradient(135deg,#eff6ff 0%,#f8fafc 100%);
+    border:1.5px solid #93c5fd;border-left:4px solid #2563eb;
+    border-radius:var(--radius-sm);padding:10px 13px;margin-bottom:10px;
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  }
+  .holiday-mgr-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    padding:9px 11px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-xs);
+  }
 
   .card{
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
@@ -2757,6 +2792,7 @@
       </div>
 
       <div id="agendaBirthdayBanner"></div>
+      <div id="agendaHolidayBanner"></div>
 
       <div class="agenda-kpi-grid">
         <div class="agenda-kpi-card" id="agendaKpiCardTotal" onclick="setAgendaStatusFilter('')" title="Ver todos os agendamentos do período">
@@ -11397,6 +11433,15 @@ function renderWorkCalendar(){
       schedByDay[dayNum].push(sc);
     }
   });
+  if(y >= MIN_HOLIDAY_YEAR && typeof getHolidaysInMonth === 'function'){
+    getHolidaysInMonth(y, m).forEach(function(h){
+      if(!isHolidayMarkedAsOff(h.date)) return;
+      var hDay = parseInt(String(h.date).slice(8, 10), 10);
+      if(hDay >= 1 && !vacByDay[hDay]){
+        vacByDay[hDay] = buildHolidayVirtualSchedule(h);
+      }
+    });
+  }
 
   var monthStart = getCalendarMonthStart();
   var dows = getOrderedWeekdays(monthStart, 'narrow');
@@ -11465,6 +11510,9 @@ function renderWorkCalendar(){
   var selVac = schedules.find(function(sc){
     return sc.status !== 'Cancelado' && sc.data === calSelectedDay && (sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio');
   });
+  if(!selVac && typeof getHolidayByDate === 'function' && isHolidayMarkedAsOff(calSelectedDay)){
+    selVac = buildHolidayVirtualSchedule(getHolidayByDate(calSelectedDay));
+  }
   var selCalYear = parseInt(String(calSelectedDay || '').slice(0, 4), 10) || 0;
   var selCalMonth = (parseInt(String(calSelectedDay || '').slice(5, 7), 10) || 1) - 1;
   var selBdays = (selCalYear >= MIN_BIRTHDAY_YEAR && typeof getPatientBirthdaysInMonth === 'function')
@@ -14209,11 +14257,23 @@ function shiftAgendaMonth(delta){
 
 function selectAgendaDay(dayIso){
   if(!dayIso) return;
+  var mode = getAgendaViewMode();
+  var dSel = new Date(dayIso + 'T12:00:00');
+  if(mode === 'month'){
+    if(agendaSelectedDay === dayIso){
+      agendaSelectedDay = null;
+    } else {
+      agendaSelectedDay = dayIso;
+      agendaAnchorDate = dayIso;
+      if(!isNaN(dSel.getTime())) agendaMonth = new Date(dSel.getFullYear(), dSel.getMonth(), 1);
+    }
+    renderAgendaTab();
+    return;
+  }
   agendaViewMode = 'day';
   try{ localStorage.setItem(AGENDA_VIEW_MODE_KEY, 'day'); }catch(e){}
   agendaAnchorDate = dayIso;
   agendaSelectedDay = dayIso;
-  var dSel = new Date(dayIso + 'T12:00:00');
   if(!isNaN(dSel.getTime())) agendaMonth = new Date(dSel.getFullYear(), dSel.getMonth(), 1);
   renderAgendaTab();
 }
@@ -14333,7 +14393,588 @@ function getEffectiveAgendaSchedules(){
     });
   });
 
-  return realScheds.concat(projected);
+  var holidayBlocks = (typeof getProjectedHolidaySchedules === 'function')
+    ? getProjectedHolidaySchedules(realScheds)
+    : [];
+  return realScheds.concat(projected).concat(holidayBlocks);
+}
+
+/* ---------- Engine de Feriados Nacionais (2027 e anos subsequentes) ---------- */
+var MIN_HOLIDAY_YEAR = 2027;
+var HOLIDAY_PREFS_KEY = 'ff_holiday_prefs_v1';
+var HOLIDAY_CACHE_KEY = 'ff_holidays_cache_v1';
+var HOLIDAY_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+var HOLIDAY_API_BASE = 'https://brasilapi.com.br/api/feriados/v1/';
+var _holidayMemoryCache = {};
+var _holidaySyncInFlight = {};
+var _holidaysManagerYear = MIN_HOLIDAY_YEAR;
+
+function computeEasterSunday(year){
+  var y = parseInt(year, 10);
+  if(isNaN(y) || y < 1583) return null;
+  var a = y % 19;
+  var b = Math.floor(y / 100);
+  var c = y % 100;
+  var d = Math.floor(b / 4);
+  var e = b % 4;
+  var f = Math.floor((b + 8) / 25);
+  var g = Math.floor((b - f + 1) / 3);
+  var h = (19 * a + b - d - g + 15) % 30;
+  var i = Math.floor(c / 4);
+  var k = c % 4;
+  var l = (32 + 2 * e + 2 * i - h - k) % 7;
+  var m = Math.floor((a + 11 * h + 22 * l) / 451);
+  var month = Math.floor((h + l - 7 * m + 114) / 31);
+  var day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month - 1, day, 12, 0, 0);
+}
+
+function addDaysToHolidayDate(baseDate, deltaDays){
+  var d = new Date(baseDate.getTime());
+  d.setDate(d.getDate() + deltaDays);
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+function computeBrazilHolidaysForYear(year){
+  var y = parseInt(year, 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR) return [];
+  var easter = computeEasterSunday(y);
+  var list = [
+    { date: y + '-01-01', name: 'Confraternização Universal', type: 'national', source: 'engine' },
+    { date: y + '-04-21', name: 'Tiradentes', type: 'national', source: 'engine' },
+    { date: y + '-05-01', name: 'Dia do Trabalho', type: 'national', source: 'engine' },
+    { date: y + '-09-07', name: 'Independência do Brasil', type: 'national', source: 'engine' },
+    { date: y + '-10-12', name: 'Nossa Senhora Aparecida', type: 'national', source: 'engine' },
+    { date: y + '-11-02', name: 'Finados', type: 'national', source: 'engine' },
+    { date: y + '-11-15', name: 'Proclamação da República', type: 'national', source: 'engine' },
+    { date: y + '-11-20', name: 'Dia Nacional de Zumbi e da Consciência Negra', type: 'national', source: 'engine' },
+    { date: y + '-12-25', name: 'Natal', type: 'national', source: 'engine' }
+  ];
+  if(easter){
+    list.push({ date: addDaysToHolidayDate(easter, -47), name: 'Carnaval', type: 'national', source: 'engine' });
+    list.push({ date: addDaysToHolidayDate(easter, -2), name: 'Sexta-feira Santa', type: 'national', source: 'engine' });
+    list.push({ date: addDaysToHolidayDate(easter, 0), name: 'Páscoa', type: 'national', source: 'engine' });
+    list.push({ date: addDaysToHolidayDate(easter, 60), name: 'Corpus Christi', type: 'national', source: 'engine' });
+  }
+  return list.sort(function(a, b){ return String(a.date).localeCompare(String(b.date)); });
+}
+
+function mergeHolidayLists(baseList, remoteList){
+  var byDate = {};
+  (baseList || []).forEach(function(item){
+    if(item && /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || ''))){
+      byDate[item.date] = {
+        date: String(item.date),
+        name: String(item.name || 'Feriado Nacional').trim(),
+        type: String(item.type || 'national'),
+        source: String(item.source || 'engine')
+      };
+    }
+  });
+  (remoteList || []).forEach(function(item){
+    if(item && /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || ''))){
+      var dt = String(item.date);
+      var nm = String(item.name || '').trim();
+      byDate[dt] = {
+        date: dt,
+        name: nm || (byDate[dt] ? byDate[dt].name : 'Feriado Nacional'),
+        type: String(item.type || 'national'),
+        source: 'brasilapi'
+      };
+    }
+  });
+  return Object.keys(byDate).sort().map(function(k){ return byDate[k]; });
+}
+
+function readHolidayCacheStore(){
+  try{
+    var raw = localStorage.getItem(HOLIDAY_CACHE_KEY);
+    if(!raw) return {};
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  }catch(e){
+    return {};
+  }
+}
+
+function writeHolidayCacheStore(storeObj){
+  try{
+    localStorage.setItem(HOLIDAY_CACHE_KEY, JSON.stringify(storeObj || {}));
+  }catch(e){}
+}
+
+function getHolidaysForYear(year){
+  var y = parseInt(year, 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR) return [];
+  var yKey = String(y);
+  if(_holidayMemoryCache[yKey] && Array.isArray(_holidayMemoryCache[yKey].items)){
+    return _holidayMemoryCache[yKey].items.slice();
+  }
+  var store = readHolidayCacheStore();
+  var cached = store[yKey];
+  if(cached && Array.isArray(cached.items) && cached.items.length > 0){
+    var mergedCached = mergeHolidayLists(computeBrazilHolidaysForYear(y), cached.items);
+    _holidayMemoryCache[yKey] = {
+      fetchedAt: Number(cached.fetchedAt || 0),
+      source: cached.source || 'engine',
+      items: mergedCached
+    };
+    return mergedCached.slice();
+  }
+  var computed = computeBrazilHolidaysForYear(y);
+  _holidayMemoryCache[yKey] = { fetchedAt: 0, source: 'engine', items: computed };
+  return computed.slice();
+}
+
+function getHolidayYearSourceMeta(year){
+  var y = parseInt(year, 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR) return { source: 'engine', fetchedAt: 0 };
+  getHolidaysForYear(y);
+  var entry = _holidayMemoryCache[String(y)];
+  return {
+    source: (entry && entry.source) ? entry.source : 'engine',
+    fetchedAt: (entry && entry.fetchedAt) ? entry.fetchedAt : 0
+  };
+}
+
+async function syncHolidaysForYear(year, forceRefresh){
+  var y = parseInt(year, 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR) return [];
+  var yKey = String(y);
+  var currentList = getHolidaysForYear(y);
+  var mem = _holidayMemoryCache[yKey] || { fetchedAt: 0, source: 'engine', items: currentList };
+  if(!forceRefresh && mem.source === 'brasilapi' && (Date.now() - Number(mem.fetchedAt || 0)) < HOLIDAY_CACHE_TTL_MS){
+    return currentList;
+  }
+  if(_holidaySyncInFlight[yKey]) return _holidaySyncInFlight[yKey];
+  if(typeof fetch !== 'function') return currentList;
+
+  _holidaySyncInFlight[yKey] = (async function(){
+    try{
+      var resp = await fetch(HOLIDAY_API_BASE + yKey);
+      if(!resp || !resp.ok) return currentList;
+      var data = await resp.json();
+      if(!Array.isArray(data) || data.length === 0) return currentList;
+      var validRemote = data.filter(function(item){
+        return item && String(item.date || '').indexOf(yKey + '-') === 0 && item.name;
+      });
+      if(validRemote.length === 0) return currentList;
+      var merged = mergeHolidayLists(computeBrazilHolidaysForYear(y), validRemote);
+      var prevSig = JSON.stringify(currentList);
+      var nextSig = JSON.stringify(merged);
+      var entry = { fetchedAt: Date.now(), source: 'brasilapi', items: merged };
+      _holidayMemoryCache[yKey] = entry;
+      var store = readHolidayCacheStore();
+      store[yKey] = entry;
+      writeHolidayCacheStore(store);
+      if(prevSig !== nextSig || forceRefresh){
+        if(typeof renderAgendaTab === 'function' && typeof currentTab !== 'undefined' && currentTab === 'agenda'){
+          renderAgendaTab();
+        }
+        if(document.getElementById('holidaysManagerModalBody')){
+          renderHolidaysManagerModalBody(y);
+        }
+      }
+      return merged;
+    }catch(e){
+      return currentList;
+    }finally{
+      delete _holidaySyncInFlight[yKey];
+    }
+  })();
+  return _holidaySyncInFlight[yKey];
+}
+
+function triggerBackgroundHolidaySync(year){
+  var y = parseInt(year, 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR) return;
+  if(typeof fetch !== 'function') return;
+  if(typeof navigator !== 'undefined' && navigator && navigator.onLine === false) return;
+  var mem = _holidayMemoryCache[String(y)];
+  if(mem && mem.source === 'brasilapi' && (Date.now() - Number(mem.fetchedAt || 0)) < HOLIDAY_CACHE_TTL_MS) return;
+  try{ syncHolidaysForYear(y, false); }catch(e){}
+}
+
+function getHolidaysInMonth(year, month){
+  var y = parseInt(year, 10);
+  var m = parseInt(month, 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR || isNaN(m) || m < 0 || m > 11) return [];
+  var ymPrefix = y + '-' + pad(m + 1) + '-';
+  var list = getHolidaysForYear(y);
+  triggerBackgroundHolidaySync(y);
+  return list.filter(function(h){ return String(h.date || '').indexOf(ymPrefix) === 0; });
+}
+
+function getHolidayByDate(dateIso){
+  var s = String(dateIso || '').slice(0, 10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  var y = parseInt(s.slice(0, 4), 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR) return null;
+  var list = getHolidaysForYear(y);
+  for(var i = 0; i < list.length; i++){
+    if(list[i].date === s) return list[i];
+  }
+  return null;
+}
+
+function getHolidayPrefs(){
+  try{
+    var raw = localStorage.getItem(HOLIDAY_PREFS_KEY);
+    if(!raw) return {};
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  }catch(e){
+    return {};
+  }
+}
+
+function saveHolidayPrefs(prefs){
+  try{
+    localStorage.setItem(HOLIDAY_PREFS_KEY, JSON.stringify(prefs || {}));
+  }catch(e){}
+}
+
+function getHolidayWorkDecision(dateIso){
+  var s = String(dateIso || '').slice(0, 10);
+  if(!s) return null;
+  var prefs = getHolidayPrefs();
+  if(prefs[s] === 'work') return 'work';
+  if(prefs[s] === 'off') return 'off';
+  return null;
+}
+
+function isHolidayMarkedAsOff(dateIso){
+  var h = getHolidayByDate(dateIso);
+  if(!h) return false;
+  return getHolidayWorkDecision(h.date) !== 'work';
+}
+
+function buildHolidayVirtualSchedule(h){
+  var decision = getHolidayWorkDecision(h.date);
+  var statusNote = decision === 'off'
+    ? 'Feriado nacional · Folga confirmada (toque para alterar se for trabalhar)'
+    : 'Feriado nacional · Folga padrão (você pode alterar caso vá trabalhar nesta data)';
+  return {
+    id: '__holiday__' + h.date,
+    _fromHoliday: true,
+    _holidayName: h.name,
+    pacienteId: '__BLOQUEIO__',
+    pacienteNome: '🏛️ Feriado: ' + h.name,
+    data: h.date,
+    hora: 'Dia Inteiro',
+    duracaoMin: 720,
+    valor: 0,
+    status: 'Ausência',
+    tipo: 'Bloqueio',
+    observacao: statusNote,
+    calendarEventId: '',
+    calendarId: '',
+    criadoEm: ''
+  };
+}
+
+function getProjectedHolidaySchedules(existingSchedules){
+  var yearsMap = {};
+  var nowY = new Date().getFullYear();
+  if(nowY >= MIN_HOLIDAY_YEAR) yearsMap[nowY] = true;
+  if(typeof agendaMonth !== 'undefined' && agendaMonth && typeof agendaMonth.getFullYear === 'function'){
+    var amY = agendaMonth.getFullYear();
+    var amM = agendaMonth.getMonth();
+    if(amY >= MIN_HOLIDAY_YEAR) yearsMap[amY] = true;
+    if(amM === 11 && (amY + 1) >= MIN_HOLIDAY_YEAR) yearsMap[amY + 1] = true;
+    if(amM === 0 && (amY - 1) >= MIN_HOLIDAY_YEAR) yearsMap[amY - 1] = true;
+  }
+  if(typeof agendaAnchorDate === 'string' && /^\d{4}-/.test(agendaAnchorDate)){
+    var ancY = parseInt(agendaAnchorDate.slice(0, 4), 10);
+    if(ancY >= MIN_HOLIDAY_YEAR) yearsMap[ancY] = true;
+  }
+  if(typeof agendaSelectedDay === 'string' && /^\d{4}-/.test(agendaSelectedDay)){
+    var selY = parseInt(agendaSelectedDay.slice(0, 4), 10);
+    if(selY >= MIN_HOLIDAY_YEAR) yearsMap[selY] = true;
+  }
+
+  var targetYears = Object.keys(yearsMap);
+  if(targetYears.length === 0) return [];
+
+  var manualBlockDates = {};
+  (existingSchedules || []).forEach(function(sc){
+    if(!sc || sc.status === 'Cancelado') return;
+    if(sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio'){
+      if(sc.data) manualBlockDates[String(sc.data).slice(0, 10)] = true;
+    }
+  });
+
+  var projected = [];
+  targetYears.forEach(function(yStr){
+    var yNum = parseInt(yStr, 10);
+    getHolidaysForYear(yNum).forEach(function(h){
+      if(!isHolidayMarkedAsOff(h.date)) return;
+      if(manualBlockDates[h.date]) return;
+      projected.push(buildHolidayVirtualSchedule(h));
+    });
+  });
+  return projected;
+}
+
+function setHolidayWorkStatus(dateIso, status, silent){
+  var h = getHolidayByDate(dateIso);
+  if(!h) return;
+  var nextVal = (status === 'work') ? 'work' : 'off';
+  var prefs = getHolidayPrefs();
+  prefs[h.date] = nextVal;
+  saveHolidayPrefs(prefs);
+
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
+  if(typeof currentTab !== 'undefined' && currentTab === 'financeiro' && typeof renderReportBody === 'function'){
+    renderReportBody();
+  }
+  if(document.getElementById('holidaysManagerModalBody')){
+    renderHolidaysManagerModalBody(_holidaysManagerYear);
+  }
+  if(!silent && typeof showToast === 'function'){
+    if(nextVal === 'work'){
+      showToast('💼 ' + formatDateBR(h.date) + ' (' + h.name + ') marcado como dia de trabalho.', 'ok');
+    } else {
+      showToast('🏖️ ' + formatDateBR(h.date) + ' (' + h.name + ') mantido como folga.', 'ok');
+    }
+  }
+}
+
+function setAllYearHolidaysStatus(year, status){
+  var y = parseInt(year, 10);
+  if(isNaN(y) || y < MIN_HOLIDAY_YEAR) return;
+  var list = getHolidaysForYear(y);
+  var nextVal = (status === 'work') ? 'work' : 'off';
+  var prefs = getHolidayPrefs();
+  list.forEach(function(h){ prefs[h.date] = nextVal; });
+  saveHolidayPrefs(prefs);
+  if(typeof renderAgendaTab === 'function') renderAgendaTab();
+  if(typeof currentTab !== 'undefined' && currentTab === 'financeiro' && typeof renderReportBody === 'function'){
+    renderReportBody();
+  }
+  if(document.getElementById('holidaysManagerModalBody')){
+    renderHolidaysManagerModalBody(y);
+  }
+  if(typeof showToast === 'function'){
+    showToast(nextVal === 'work'
+      ? ('💼 Todos os ' + list.length + ' feriados de ' + y + ' marcados como dia de trabalho.')
+      : ('🏖️ Todos os ' + list.length + ' feriados de ' + y + ' marcados como folga.'), 'ok');
+  }
+}
+
+function renderAgendaHolidayNotification(){
+  var banner = document.getElementById('agendaHolidayBanner');
+  if(!banner) return;
+
+  var viewMode = (typeof getAgendaViewMode === 'function') ? getAgendaViewMode() : 'month';
+  var monthsToCheck = [];
+  var seenMonths = {};
+  var pushMonth = function(y, m){
+    if(y < MIN_HOLIDAY_YEAR || m < 0 || m > 11) return;
+    var k = y + '-' + pad(m + 1);
+    if(seenMonths[k]) return;
+    seenMonths[k] = true;
+    monthsToCheck.push({ year: y, month: m, key: k });
+  };
+
+  if(viewMode === 'week' && typeof getCalendarWeekRange === 'function' && typeof agendaAnchorDate === 'string'){
+    var wk = getCalendarWeekRange(agendaAnchorDate, (typeof getCalendarWeekStart === 'function') ? getCalendarWeekStart() : 1);
+    if(wk && Array.isArray(wk.days)){
+      wk.days.forEach(function(dObj){ pushMonth(dObj.year, dObj.month); });
+    }
+  }
+  if(monthsToCheck.length === 0 && typeof agendaMonth !== 'undefined' && agendaMonth){
+    pushMonth(agendaMonth.getFullYear(), agendaMonth.getMonth());
+  }
+
+  if(monthsToCheck.length === 0){
+    banner.innerHTML = '';
+    return;
+  }
+
+  var dismissed = (typeof getDismissedBirthdayNotifs === 'function') ? getDismissedBirthdayNotifs() : {};
+  var diasCurto = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  var cardsHtml = [];
+
+  monthsToCheck.forEach(function(mc){
+    var mHolidays = getHolidaysInMonth(mc.year, mc.month);
+    if(mHolidays.length === 0) return;
+
+    var notifId = 'holiday-month:' + mc.key;
+    var mTitle = monthLabelCap(new Date(mc.year, mc.month, 1));
+    var subList = mHolidays.map(function(h){
+      return h.name + ' (' + formatDateBR(h.date).slice(0, 5) + ')';
+    }).join(', ');
+
+    if(typeof _lastRenderedBdayNotifs === 'object' && _lastRenderedBdayNotifs){
+      _lastRenderedBdayNotifs[notifId] = {
+        id: notifId,
+        title: 'Feriados de ' + mTitle + ' (' + mHolidays.length + ')',
+        subtitle: subList
+      };
+    }
+
+    if(dismissed[notifId]) return;
+
+    var offCount = mHolidays.filter(function(h){ return isHolidayMarkedAsOff(h.date); }).length;
+    var workCount = mHolidays.length - offCount;
+    var summaryBadge = offCount + ' folga' + (offCount === 1 ? '' : 's') + (workCount > 0 ? (' · ' + workCount + ' trabalho') : '');
+
+    var itemsHtml = mHolidays.map(function(h){
+      var dObj = new Date(h.date + 'T12:00:00');
+      var dow = !isNaN(dObj.getTime()) ? diasCurto[dObj.getDay()] : '';
+      var decision = getHolidayWorkDecision(h.date);
+      var isOff = decision !== 'work';
+      var pillHtml = isOff
+        ? ('<span class="holiday-status-pill is-off">' + (decision === 'off' ? '✓ Folga confirmada' : '🏖️ Folga (padrão)') + '</span>')
+        : '<span class="holiday-status-pill is-work">💼 Dia de trabalho</span>';
+
+      var actionsHtml = '';
+      if(isOff && decision === null){
+        actionsHtml =
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fffbeb;" onclick="setHolidayWorkStatus(\''+h.date+'\', \'off\')">🏖️ Manter folga</button>' +
+          '<button type="button" class="btn small primary" style="width:auto;padding:4px 9px;font-size:11px;" onclick="setHolidayWorkStatus(\''+h.date+'\', \'work\')">💼 Vou trabalhar</button>';
+      } else if(isOff){
+        actionsHtml =
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;" onclick="setHolidayWorkStatus(\''+h.date+'\', \'work\')">💼 Alterar p/ trabalho</button>';
+      } else {
+        actionsHtml =
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fffbeb;" onclick="setHolidayWorkStatus(\''+h.date+'\', \'off\')">🏖️ Voltar p/ folga</button>';
+      }
+
+      return '<div class="holiday-notif-item">' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<strong>' + formatDateBR(h.date).slice(0, 5) + (dow ? ' (' + dow + ')' : '') + ' · ' + escapeHtml(h.name) + '</strong>' +
+            pillHtml +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">' +
+          actionsHtml +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    cardsHtml.push(
+      '<div class="holiday-notif-card">' +
+        '<div class="holiday-notif-head">' +
+          '<span>🏛️ Feriado' + (mHolidays.length > 1 ? 's' : '') + ' em ' + escapeHtml(mTitle) + '</span>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fde68a;color:#92400e;">' + summaryBadge + '</span>' +
+            '<button type="button" class="btn small ghost" style="width:auto;padding:3px 9px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="openHolidaysManagerModal('+mc.year+')">📅 Feriados de ' + mc.year + '</button>' +
+            '<button type="button" class="bday-dismiss-btn" style="color:#92400e;" onclick="dismissBirthdayNotification(\''+notifId+'\')" title="Fechar esta notificação" aria-label="Fechar notificação de feriados">&#10005;</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="holiday-notif-sub">' +
+          'Você vai trabalhar ' + (mHolidays.length > 1 ? 'nessas datas' : 'nesta data') + '? Por padrão os feriados ficam marcados como <strong>folga</strong>, mas você pode alterar quando quiser.' +
+        '</div>' +
+        '<div class="holiday-notif-list">' + itemsHtml + '</div>' +
+      '</div>'
+    );
+  });
+
+  banner.innerHTML = cardsHtml.join('');
+}
+
+function openHolidaysManagerModal(year){
+  var targetYear = parseInt(year, 10);
+  if(isNaN(targetYear) || targetYear < MIN_HOLIDAY_YEAR){
+    var curAmY = (typeof agendaMonth !== 'undefined' && agendaMonth) ? agendaMonth.getFullYear() : MIN_HOLIDAY_YEAR;
+    targetYear = Math.max(MIN_HOLIDAY_YEAR, curAmY);
+  }
+  _holidaysManagerYear = targetYear;
+
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal" style="max-width:560px;">' +
+      '<div class="grabber"></div>' +
+      '<h2>🏛️ Feriados Nacionais (2027+)</h2>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:12px;line-height:1.45;">' +
+        'O engine carrega automaticamente os feriados nacionais de <strong>2027, 2028 e anos seguintes</strong>. Por padrão todos ficam marcados como <strong>folga</strong>, mas você pode escolher em quais datas vai trabalhar.' +
+      '</p>' +
+      '<div id="holidaysManagerModalBody"></div>' +
+      '<div class="btn-row" style="margin-top:14px;">' +
+        '<button type="button" class="btn primary" onclick="closeModal()">Concluir</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+
+  openModal(html);
+  renderHolidaysManagerModalBody(targetYear);
+  triggerBackgroundHolidaySync(targetYear);
+}
+
+function shiftHolidaysManagerYear(delta){
+  var nextY = Math.max(MIN_HOLIDAY_YEAR, (_holidaysManagerYear || MIN_HOLIDAY_YEAR) + delta);
+  _holidaysManagerYear = nextY;
+  renderHolidaysManagerModalBody(nextY);
+  triggerBackgroundHolidaySync(nextY);
+}
+
+async function refreshHolidaysManagerYear(year){
+  var y = Math.max(MIN_HOLIDAY_YEAR, parseInt(year, 10) || MIN_HOLIDAY_YEAR);
+  var btn = document.getElementById('btnSyncHolidaysYear');
+  if(btn){ btn.disabled = true; btn.textContent = '⏳ Atualizando...'; }
+  await syncHolidaysForYear(y, true);
+  renderHolidaysManagerModalBody(y);
+  if(typeof showToast === 'function'){
+    showToast('Feriados de ' + y + ' atualizados.', 'ok');
+  }
+}
+
+function renderHolidaysManagerModalBody(year){
+  var box = document.getElementById('holidaysManagerModalBody');
+  if(!box) return;
+  var y = Math.max(MIN_HOLIDAY_YEAR, parseInt(year, 10) || MIN_HOLIDAY_YEAR);
+  _holidaysManagerYear = y;
+  var list = getHolidaysForYear(y);
+  var meta = getHolidayYearSourceMeta(y);
+  var offCount = list.filter(function(h){ return isHolidayMarkedAsOff(h.date); }).length;
+  var workCount = list.length - offCount;
+  var diasCurto = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+  var rowsHtml = list.map(function(h){
+    var dObj = new Date(h.date + 'T12:00:00');
+    var dow = !isNaN(dObj.getTime()) ? diasCurto[dObj.getDay()] : '';
+    var decision = getHolidayWorkDecision(h.date);
+    var isOff = decision !== 'work';
+    var pill = isOff
+      ? ('<span class="holiday-status-pill is-off">' + (decision === 'off' ? '✓ Folga' : '🏖️ Folga (padrão)') + '</span>')
+      : '<span class="holiday-status-pill is-work">💼 Trabalho</span>';
+    return '<div class="holiday-mgr-row">' +
+      '<div style="min-width:0;flex:1;">' +
+        '<div style="font-size:13px;font-weight:700;color:var(--ink);">' + formatDateBR(h.date) + (dow ? ' (' + dow + ')' : '') + ' · ' + escapeHtml(h.name) + '</div>' +
+        '<div style="margin-top:3px;">' + pill + '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:5px;flex-shrink:0;">' +
+        (isOff
+          ? '<button type="button" class="btn small primary" style="width:auto;padding:5px 10px;font-size:11px;" onclick="setHolidayWorkStatus(\''+h.date+'\', \'work\')">💼 Vou trabalhar</button>'
+          : '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fffbeb;" onclick="setHolidayWorkStatus(\''+h.date+'\', \'off\')">🏖️ Marcar folga</button>') +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  var sourceLabel = meta.source === 'brasilapi' ? 'Sincronizado (BrasilAPI + Engine)' : 'Engine automático (Brasil)';
+
+  box.innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);">' +
+      '<div style="display:flex;align-items:center;gap:6px;">' +
+        '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;" ' + (y <= MIN_HOLIDAY_YEAR ? 'disabled ' : '') + 'onclick="shiftHolidaysManagerYear(-1)">&lsaquo;</button>' +
+        '<strong style="font-size:16px;min-width:54px;text-align:center;">' + y + '</strong>' +
+        '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;" onclick="shiftHolidaysManagerYear(1)">&rsaquo;</button>' +
+      '</div>' +
+      '<div style="font-size:11.5px;color:var(--ink-soft);">' +
+        '<strong>' + list.length + '</strong> feriados · <span style="color:#92400e;font-weight:700;">' + offCount + ' folgas</span> · <span style="color:#1e40af;font-weight:700;">' + workCount + ' trabalho</span>' +
+      '</div>' +
+      '<button type="button" id="btnSyncHolidaysYear" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;" onclick="refreshHolidaysManagerYear('+y+')" title="Buscar atualizações oficiais para ' + y + '">🔄 Atualizar</button>' +
+    '</div>' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
+      '<span style="font-size:11px;color:var(--ink-faint);">Fonte: ' + escapeHtml(sourceLabel) + '</span>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+        '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;" onclick="setAllYearHolidaysStatus('+y+', \'off\')">🏖️ Todos folga</button>' +
+        '<button type="button" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;" onclick="setAllYearHolidaysStatus('+y+', \'work\')">💼 Trabalhar em todos</button>' +
+      '</div>' +
+    '</div>' +
+    '<div style="display:flex;flex-direction:column;gap:7px;max-height:46vh;overflow-y:auto;padding-right:2px;">' + rowsHtml + '</div>';
 }
 
 var MIN_BIRTHDAY_YEAR = 2027;
@@ -14785,6 +15426,7 @@ function dismissBirthdayNotification(notifId){
   };
   saveDismissedBirthdayNotifs(dismissed);
   if(typeof renderAgendaBirthdayNotification === 'function') renderAgendaBirthdayNotification();
+  if(typeof renderAgendaHolidayNotification === 'function') renderAgendaHolidayNotification();
 }
 
 function restoreBirthdayNotification(notifId){
@@ -14794,7 +15436,17 @@ function restoreBirthdayNotification(notifId){
     delete dismissed[notifId];
     saveDismissedBirthdayNotifs(dismissed);
   }
-  if(String(notifId).indexOf('month:') === 0 && typeof agendaMonth !== 'undefined'){
+  if(String(notifId).indexOf('holiday-month:') === 0 && typeof agendaMonth !== 'undefined'){
+    var hym = String(notifId).slice(14).split('-');
+    if(hym.length === 2){
+      var hy = parseInt(hym[0], 10), hm = parseInt(hym[1], 10) - 1;
+      if(hy >= MIN_HOLIDAY_YEAR && hm >= 0 && hm <= 11){
+        agendaMonth = new Date(hy, hm, 1);
+        agendaAnchorDate = hy + '-' + pad(hm + 1) + '-01';
+        agendaSelectedDay = null;
+      }
+    }
+  } else if(String(notifId).indexOf('month:') === 0 && typeof agendaMonth !== 'undefined'){
     var ym = String(notifId).slice(6).split('-');
     if(ym.length === 2){
       var my = parseInt(ym[0], 10), mm = parseInt(ym[1], 10) - 1;
@@ -14835,6 +15487,7 @@ function restoreAllBirthdayNotifications(){
   saveDismissedBirthdayNotifs({});
   closeDismissedNotificationsModal();
   if(typeof renderAgendaBirthdayNotification === 'function') renderAgendaBirthdayNotification();
+  if(typeof renderAgendaHolidayNotification === 'function') renderAgendaHolidayNotification();
 }
 
 function closeDismissedNotificationsModal(){
@@ -14851,9 +15504,10 @@ function openDismissedNotificationsModal(){
   var bodyHtml = items.length === 0
     ? '<div style="text-align:center;padding:16px;font-size:12.5px;color:var(--ink-soft);">Nenhuma notificação fechada no momento.</div>'
     : items.map(function(it){
+        var notifIcon = String(it.id || '').indexOf('holiday-') === 0 ? '🏛️ ' : '🎂 ';
         return '<div class="bday-restore-item">' +
           '<div style="min-width:0;flex:1;">' +
-            '<div style="font-size:12.5px;font-weight:700;color:var(--ink);">🎂 ' + escapeHtml(it.title || it.id) + '</div>' +
+            '<div style="font-size:12.5px;font-weight:700;color:var(--ink);">' + notifIcon + escapeHtml(it.title || it.id) + '</div>' +
             (it.subtitle ? '<div style="font-size:11.5px;color:var(--ink-soft);margin-top:2px;line-height:1.35;">' + escapeHtml(it.subtitle) + '</div>' : '') +
           '</div>' +
           '<button type="button" class="btn small primary" style="width:auto;padding:5px 10px;font-size:11px;flex-shrink:0;" onclick="restoreBirthdayNotification(\''+escapeHtml(it.id)+'\')">Reabrir</button>' +
@@ -15063,6 +15717,7 @@ function renderAgendaTab(){
   verificarConexaoGCalSilenciosa();
   populateAgendaFilters();
   renderAgendaBirthdayNotification();
+  if(typeof renderAgendaHolidayNotification === 'function') renderAgendaHolidayNotification();
 
   var viewMode = getAgendaViewMode();
   var weekStart = getCalendarWeekStart();
@@ -15096,9 +15751,9 @@ function renderAgendaTab(){
       scopeBtn.className = 'btn small ghost';
       scopeBtn.title = 'Voltar para visualização do mês inteiro';
     } else if(agendaSelectedDay){
-      scopeBtn.innerHTML = viewMode === 'week' ? '📅 Ver semana inteira' : '📅 Ver mês inteiro';
+      scopeBtn.innerHTML = viewMode === 'week' ? '📅 Ver semana inteira' : '📅 Voltar para hoje';
       scopeBtn.className = 'btn small ghost';
-      scopeBtn.title = viewMode === 'week' ? 'Mostrar todos os agendamentos da semana' : 'Mostrar todos os agendamentos do mês';
+      scopeBtn.title = viewMode === 'week' ? 'Mostrar todos os agendamentos da semana' : 'Voltar a exibir os pacientes de hoje';
     } else {
       scopeBtn.innerHTML = '📅 Ver apenas hoje';
       scopeBtn.className = 'btn small primary';
@@ -15243,10 +15898,12 @@ function renderAgendaTab(){
 
   var todayRealIso = isoDate(new Date());
   var focusDayIso = agendaAnchorDate || todayRealIso;
-  var todaySchedules = [];
+  var monthTargetDayIso = (viewMode === 'month' && agendaSelectedDay) ? agendaSelectedDay : todayRealIso;
+  var isMonthSelectedCustomDay = (viewMode === 'month' && !!agendaSelectedDay && agendaSelectedDay !== todayRealIso);
+  var monthDaySchedules = [];
   if(viewMode === 'month'){
-    todaySchedules = patientFilteredItems.filter(function(sc){
-      if(sc.data !== todayRealIso) return false;
+    monthDaySchedules = patientFilteredItems.filter(function(sc){
+      if(sc.data !== monthTargetDayIso) return false;
       if(filterStatus){
         if(filterStatus === 'Ausência'){
           var isAbsT = sc.status === 'Ausência' || sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
@@ -15277,9 +15934,18 @@ function renderAgendaTab(){
         '<span>📅 Semana <strong>' + escapeHtml(periodLabel) + '</strong> (' + totalCount + ' ' + (totalCount === 1 ? 'atendimento' : 'atendimentos') + ')</span>' +
         '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Toque em um dia acima para ver horários e rotas</span>' +
       '</div>';
+    } else if(isMonthSelectedCustomDay){
+      headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<span>📅 Pacientes em <strong>' + formatDateBR(monthTargetDayIso) + '</strong> (' + monthDaySchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+monthTargetDayIso+'\')">+ Agendar neste dia</button>' +
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="focusAgendaDayFromCalendar(\''+monthTargetDayIso+'\')">📅 Abrir no Diário</button>' +
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="clearAgendaDayFilter()">↩️ Hoje</button>' +
+        '</div>' +
+      '</div>';
     } else {
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-        '<span>📅 Pacientes de hoje <strong>(' + formatDateBR(todayRealIso) + ')</strong> (' + todaySchedules.length + ')</span>' +
+        '<span>📅 Pacientes de hoje <strong>(' + formatDateBR(todayRealIso) + ')</strong> (' + monthDaySchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
         '<span style="font-size:11px;font-weight:500;color:var(--ink-faint);">Rotas apenas no Calendário Diário · Toque em um dia acima</span>' +
       '</div>';
     }
@@ -15303,28 +15969,50 @@ function renderAgendaTab(){
     return;
   }
 
+  var holidayWorkBannerHtml = '';
+  var activeDayForHolidayBanner = (viewMode === 'day')
+    ? (agendaSelectedDay || focusDayIso)
+    : (viewMode === 'month' ? monthTargetDayIso : '');
+  if(activeDayForHolidayBanner && typeof getHolidayByDate === 'function'){
+    var workHolidayObj = getHolidayByDate(activeDayForHolidayBanner);
+    if(workHolidayObj && getHolidayWorkDecision(workHolidayObj.date) === 'work'){
+      holidayWorkBannerHtml = '<div class="holiday-work-day-card">' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<span class="badge" style="background:#dbeafe;color:#1e40af;font-weight:800;">🏛️ Feriado · Dia de Trabalho</span>' +
+          '</div>' +
+          '<div style="margin-top:3px;font-size:13.5px;font-weight:700;color:#1e3a8a;">' + escapeHtml(workHolidayObj.name) + ' (' + formatDateBR(workHolidayObj.date) + ')</div>' +
+        '</div>' +
+        '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fffbeb;" onclick="setHolidayWorkStatus(\''+workHolidayObj.date+'\', \'off\')">🏖️ Mudar para folga</button>' +
+      '</div>';
+    }
+  }
+
   if(viewMode === 'month'){
-    if(todaySchedules.length === 0){
-      listEl.innerHTML =
+    if(monthDaySchedules.length === 0){
+      var emptyDayIntro = isMonthSelectedCustomDay
+        ? ('Nenhum paciente agendado para ' + formatDateBR(monthTargetDayIso) + '.<br>Toque em outro dia no calendário acima ou abra o <strong>Calendário Diário</strong> para ver rotas.')
+        : ('Nenhum paciente agendado para hoje (' + formatDateBR(todayRealIso) + ').<br>Toque em qualquer dia no calendário acima para ver os atendimentos do dia ou abra o <strong>Calendário Diário</strong> para rotas.');
+      listEl.innerHTML = dayBirthdaysHtml + holidayWorkBannerHtml +
         '<div class="card" style="padding:14px 16px;text-align:center;background:var(--surface);border:1px dashed var(--line-strong);">' +
           '<div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:10px;line-height:1.45;">' +
-            'Nenhum paciente agendado para hoje (' + formatDateBR(todayRealIso) + ').<br>' +
-            'Toque em qualquer dia no calendário acima para ver atendimentos e rotas no <strong>Calendário Diário</strong>.' +
+            emptyDayIntro +
           '</div>' +
           '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
-            '<button type="button" class="btn small primary" style="width:auto;" onclick="openScheduleModal(\'\', \''+todayRealIso+'\')">+ Agendar hoje</button>' +
-            '<button type="button" class="btn small ghost" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+todayRealIso+'\')">📅 Abrir Calendário Diário</button>' +
-            '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+todayRealIso+'\')">🚗 Rota do Dia</button>' +
+            '<button type="button" class="btn small primary" style="width:auto;" onclick="openScheduleModal(\'\', \''+monthTargetDayIso+'\')">' + (isMonthSelectedCustomDay ? '+ Agendar neste dia' : '+ Agendar hoje') + '</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+monthTargetDayIso+'\')">📅 Abrir Calendário Diário</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+monthTargetDayIso+'\')">🚗 Rota do Dia</button>' +
+            (isMonthSelectedCustomDay ? '<button type="button" class="btn small ghost" style="width:auto;" onclick="clearAgendaDayFilter()">↩️ Voltar para hoje</button>' : '') +
           '</div>' +
         '</div>';
       return;
     }
-    listSchedules = todaySchedules;
+    listSchedules = monthDaySchedules;
   }
 
   if(listSchedules.length === 0){
-    if(dayBirthdaysHtml){
-      listEl.innerHTML = dayBirthdaysHtml +
+    if(dayBirthdaysHtml || holidayWorkBannerHtml){
+      listEl.innerHTML = dayBirthdaysHtml + holidayWorkBannerHtml +
         '<div style="text-align:center;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);">' +
           '<span style="font-size:12px;color:var(--ink-soft);">Nenhuma sessão agendada neste dia.</span> ' +
           '<button class="btn primary small" style="width:auto;margin-left:8px;padding:5px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+(agendaSelectedDay || '')+'\')">+ Agendar neste dia</button>' +
@@ -15365,7 +16053,7 @@ function renderAgendaTab(){
     });
   });
 
-  listEl.innerHTML = dayBirthdaysHtml + listSchedules.map(function(sc){
+  listEl.innerHTML = dayBirthdaysHtml + holidayWorkBannerHtml + listSchedules.map(function(sc){
     var isBlock = sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio';
     if(isBlock){
       var dObj = new Date(sc.data + 'T12:00:00');
@@ -15374,6 +16062,29 @@ function renderAgendaTab(){
         ? '<span class="gcal-sync-tag" title="Sincronizado com Google Agenda">📅 Google Agenda</span>'
         : '';
       var horaTxt = (!sc.hora || sc.hora === 'Dia Inteiro' || sc.duracaoMin >= 720) ? 'Dia Inteiro' : sc.hora;
+      if(sc._fromHoliday){
+        var hYear = parseInt(String(sc.data || '').slice(0, 4), 10) || MIN_HOLIDAY_YEAR;
+        var hDec = getHolidayWorkDecision(sc.data);
+        return '<div class="sched-card" style="border-left:4px solid #f59e0b;background:#fffbeb;margin-bottom:10px;">' +
+          '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                '<span class="badge" style="background:#fef3c7;color:#92400e;font-weight:700;">' + escapeHtml(sc.pacienteNome || '🏛️ Feriado') + '</span>' +
+                '<span class="holiday-status-pill is-off">' + (hDec === 'off' ? '✓ Folga confirmada' : '🏖️ Folga (padrão)') + '</span>' +
+              '</div>' +
+              '<div style="margin-top:4px;font-size:14px;font-weight:700;color:#78350f;">' +
+                formatDateBR(sc.data) + ' (' + dowLbl + ') · ' + escapeHtml(horaTxt) +
+              '</div>' +
+              '<div style="margin-top:4px;font-size:12px;color:#92400e;line-height:1.4;">Vai trabalhar nesta data? Por padrão feriados ficam como folga, mas você pode alterar.</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0;margin-top:4px;">' +
+              '<button type="button" class="btn small primary" style="width:auto;padding:5px 10px;font-size:11px;" onclick="setHolidayWorkStatus(\'' + sc.data + '\', \'work\')">💼 Vou trabalhar</button>' +
+              (hDec === null ? '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="setHolidayWorkStatus(\'' + sc.data + '\', \'off\')">✓ Manter folga</button>' : '') +
+              '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;" onclick="openHolidaysManagerModal(' + hYear + ')">📅 Feriados ' + hYear + '</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }
       return '<div class="sched-card" style="border-left:4px solid #f59e0b;background:#fffbeb;margin-bottom:10px;">' +
         '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
           '<div>' +
@@ -15573,6 +16284,10 @@ function renderAgendaCalendar(year, month, monthSchedules){
 
     var tipTxt = formatDateBR(dIso);
     if(hasVac) tipTxt += ' · ' + (hasVac.pacienteNome || 'Folga');
+    else if(typeof getHolidayByDate === 'function'){
+      var hWorkTip = getHolidayByDate(dIso);
+      if(hWorkTip) tipTxt += ' · 🏛️ Feriado: ' + hWorkTip.name + ' (Dia de trabalho)';
+    }
     if(hasBday) tipTxt += ' · 🎂 Aniversário: ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', ');
     if(cnt) tipTxt += ' (' + cnt + ' agendado(s))';
 
@@ -16963,19 +17678,29 @@ async function submitSchedule(){
     }
   }
 
-  // Verifica se alguma das datas possui férias ou ausência registrada
+  // Verifica se alguma das datas possui férias, ausência ou feriado marcado como folga
   var vacConflicts = [];
+  var holidayConflictDates = [];
   targetDates.forEach(function(dt){
     var vac = schedules.find(function(sc){
       return sc.status !== 'Cancelado' && sc.data === dt && (sc.pacienteId === '__BLOQUEIO__' || sc.status === 'Ausência' || sc.status === 'Férias' || sc.tipo === 'Bloqueio');
     });
-    if(vac) vacConflicts.push(formatDateBR(dt) + ' (' + (vac.pacienteNome || 'Folga') + (vac.observacao ? ': ' + vac.observacao : '') + ')');
+    if(vac){
+      vacConflicts.push(formatDateBR(dt) + ' (' + (vac.pacienteNome || 'Folga') + (vac.observacao ? ': ' + vac.observacao : '') + ')');
+    } else if(typeof getHolidayByDate === 'function' && isHolidayMarkedAsOff(dt)){
+      var hConf = getHolidayByDate(dt);
+      vacConflicts.push(formatDateBR(dt) + ' (🏛️ Feriado: ' + hConf.name + ' — marcado como folga padrão)');
+      holidayConflictDates.push(dt);
+    }
   });
   if(vacConflicts.length > 0){
-    var msg = '⚠️ Atenção: Há bloqueio de férias/folgas registrado na(s) seguinte(s) data(s):\n\n' +
+    var msg = '⚠️ Atenção: Há bloqueio de férias/folgas ou feriado na(s) seguinte(s) data(s):\n\n' +
       vacConflicts.join('\n') + '\n\n' +
-      'Deseja prosseguir com o agendamento mesmo assim?';
+      'Deseja prosseguir com o agendamento e marcar como dia de trabalho mesmo assim?';
     if(!confirm(msg)) return;
+    if(holidayConflictDates.length > 0 && typeof setHolidayWorkStatus === 'function'){
+      holidayConflictDates.forEach(function(hDt){ setHolidayWorkStatus(hDt, 'work', true); });
+    }
   }
 
   // Filtra datas que já possuem agendamento ativo no MESMO horário para este paciente (permite 2 sessões em horários diferentes no mesmo dia)
@@ -17575,6 +18300,11 @@ function openVacationModal(preSelectDate){
       '<p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:14px;line-height:1.4;">' +
         'Bloqueia o período de trabalho na agenda, sincroniza o bloqueio no Google Agenda e registra o recesso no relatório financeiro.' +
       '</p>' +
+
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 12px;margin-bottom:14px;background:#fffbeb;border:1px solid #fcd34d;border-radius:var(--radius-xs);">' +
+        '<div style="font-size:12px;color:#92400e;line-height:1.35;"><strong>🏛️ Feriados Nacionais (2027+)</strong><br>Marcados como folga por padrão — escolha em quais vai trabalhar.</div>' +
+        '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="openHolidaysManagerModal()">Gerenciar Feriados</button>' +
+      '</div>' +
 
       '<label>Tipo de Folga *</label>' +
       '<select id="vacType" style="margin-bottom:12px;" onchange="updateVacationConflictAlert()">' +

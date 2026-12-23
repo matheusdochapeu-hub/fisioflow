@@ -559,5 +559,24 @@ describe('Calendário da Aba Agenda — Mês/Semana/Dia e Início da Semana', ()
     assert.ok(elements.agendaDayList.innerHTML.includes('Paciente Hoje Silva'));
     assert.ok(!elements.agendaDayList.innerHTML.includes('Paciente Outro Dia'));
     assert.ok(!elements.agendaDayList.innerHTML.includes('route-connector'));
+
+    // Ao clicar em um dia no calendário mensal, mantém no modo mensal e exibe os pacientes do dia clicado
+    ctx.selectAgendaDay(otherIso);
+    assert.equal(ctx.getAgendaViewMode(), 'month');
+    assert.equal(ctx.agendaSelectedDay, otherIso);
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-grid'));
+    assert.ok(!elements.agendaCalendarGrid.innerHTML.includes('cal-day-strip'));
+    assert.ok(elements.agendaDayHeader.innerHTML.includes('Pacientes em'));
+    assert.ok(elements.agendaDayHeader.innerHTML.includes('Abrir no Diário'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('Paciente Outro Dia'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('Paciente Hoje Silva'));
+    assert.ok(!elements.agendaDayList.innerHTML.includes('route-connector'));
+
+    // Ao clicar novamente no mesmo dia, volta para os pacientes de hoje mantendo o calendário mensal
+    ctx.selectAgendaDay(otherIso);
+    assert.equal(ctx.getAgendaViewMode(), 'month');
+    assert.equal(ctx.agendaSelectedDay, null);
+    assert.ok(elements.agendaDayHeader.innerHTML.includes('Pacientes de hoje'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('Paciente Hoje Silva'));
   });
 });
