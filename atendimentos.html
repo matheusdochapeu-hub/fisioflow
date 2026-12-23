@@ -10576,15 +10576,33 @@ function badgeClick(id, returnToContext){
 /* ============================================================
    COMPROVANTES MENSALS (INDIVIDUAL E MÚLTIPLOS PACIENTES)
    ============================================================ */
+function isPatientArchivedFlag(p){
+  if(!p) return false;
+  if(p.arquivado === true) return true;
+  return String(p.arquivado || '').trim().toLowerCase() === 'sim';
+}
+
+function getMonthlyReceiptActivePatients(){
+  return (patients || []).filter(function(p){
+    return p && !isPatientArchivedFlag(p);
+  }).sort(function(a,b){
+    return getPatientDisplayName(a).localeCompare(getPatientDisplayName(b),'pt-BR');
+  });
+}
+
 function openMonthlyReceipt(){
   if(patients.length === 0){
     alert('Ainda não há pacientes cadastrados.');
     return;
   }
 
-  var y = currentMonth.getFullYear(), m = currentMonth.getMonth();
-  var sortedPatients = patients.slice().sort(function(a,b){ return getPatientDisplayName(a).localeCompare(getPatientDisplayName(b),'pt-BR'); });
+  var sortedPatients = getMonthlyReceiptActivePatients();
+  if(sortedPatients.length === 0){
+    alert('Não há pacientes ativos cadastrados para emitir comprovantes.');
+    return;
+  }
 
+  var y = currentMonth.getFullYear(), m = currentMonth.getMonth();
   rebuildFinancialDupIndex();
 
   var rowsHtml = sortedPatients.map(function(p){
@@ -10594,7 +10612,7 @@ function openMonthlyReceipt(){
       return !isNaN(d.getTime()) && entryMatchesPatient(e, p) && d.getFullYear() === y && d.getMonth() === m;
     }).length;
 
-    var sBadge = sCount > 0 ? '<span class="patient-chk-count">(' + sCount + ' sessões)</span>' : '<span style="color:var(--ink-soft);font-size:11px;">(0 sessões)</span>';
+    var sBadge = sCount > 0 ? '<span class="patient-chk-count">(' + sCount + (sCount === 1 ? ' sessão' : ' sessões') + ')</span>' : '<span style="color:var(--ink-soft);font-size:11px;">(0 sessões)</span>';
 
     return '<label class="patient-chk-row">' +
       '<input type="checkbox" class="rec-patient-chk" value="'+escapeHtml(p.id)+'" '+(sCount>0?'checked':'')+'>' +
@@ -10609,11 +10627,12 @@ function openMonthlyReceipt(){
       '<h2>Comprovantes de Sessões</h2>' +
       '<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 10px;">Selecione um ou vários pacientes para gerar os comprovantes conjuntos em PDF.</p>' +
 
-      '<div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg);padding:8px 10px;border-radius:var(--radius-xs);margin-bottom:8px;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--bg);padding:8px 10px;border-radius:var(--radius-xs);margin-bottom:8px;">' +
         '<span style="font-size:12px;font-weight:700;color:var(--primary-deep);">&#128197; ' + monthLabelCap(currentMonth) + '</span>' +
-        '<label style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer;">' +
-          '<input type="checkbox" id="chkSelectAllRec" onchange="toggleSelectAllRec(this)"> Selecionar todos' +
-        '</label>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto;">' +
+          '<button type="button" id="btnRecSelectAll" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;font-weight:700;" onclick="setAllReceiptPatientsChecked(true)">Selecionar todos</button>' +
+          '<button type="button" id="btnRecDeselectAll" class="btn small ghost" style="width:auto;padding:4px 9px;font-size:11px;font-weight:700;" onclick="setAllReceiptPatientsChecked(false)">Desmarcar todos</button>' +
+        '</div>' +
       '</div>' +
 
       '<div class="patient-chk-list">' + rowsHtml + '</div>' +
@@ -10628,9 +10647,13 @@ function openMonthlyReceipt(){
   openModal(html);
 }
 
-function toggleSelectAllRec(master){
+function setAllReceiptPatientsChecked(checked){
   var chks = document.querySelectorAll('.rec-patient-chk');
-  chks.forEach(function(c){ c.checked = master.checked; });
+  chks.forEach(function(c){ c.checked = Boolean(checked); });
+}
+
+function toggleSelectAllRec(master){
+  setAllReceiptPatientsChecked(Boolean(master && master.checked));
 }
 
 function submitMonthlyReceipt(){

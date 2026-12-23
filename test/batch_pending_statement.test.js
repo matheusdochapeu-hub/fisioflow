@@ -139,4 +139,36 @@ describe('Demonstrativo de Sessões p/ Conferência (A Receber) em Pagamentos em
     assert.equal(payloadPartial[0].total, 85);
     assert.equal(payloadPartial[0].isPartial, true);
   });
+
+  it('Comprovantes de Sessões oculta pacientes arquivados e oferece botões Selecionar/Desmarcar todos', () => {
+    const { ctx } = buildSandbox();
+    let modalHtml = '';
+    const fakeChks = [{ checked: true }, { checked: true }];
+    ctx.openModal = (h) => { modalHtml = h; };
+    ctx.document.querySelectorAll = (sel) => (sel === '.rec-patient-chk' ? fakeChks : []);
+    ctx.currentMonth = new Date(2026, 11, 1);
+    ctx.patients = [
+      { id: 'p1', nome: 'Sebastião', arquivado: 'Não' },
+      { id: 'p2', nome: 'Reginaldo', arquivado: 'Sim' },
+      { id: 'p3', nome: 'Tereza', arquivado: '' }
+    ];
+    ctx.entries = [
+      { id: 'e1', nome: 'Sebastião', data: '2026-12-02', hora: '10:00', valor: 100, status: 'Pago' }
+    ];
+
+    const ativos = ctx.getMonthlyReceiptActivePatients();
+    assert.deepEqual(ativos.map((p) => p.nome), ['Sebastião', 'Tereza']);
+
+    ctx.openMonthlyReceipt();
+    assert.ok(modalHtml.includes('Sebastião'));
+    assert.ok(modalHtml.includes('Tereza'));
+    assert.ok(!modalHtml.includes('Reginaldo'), 'Paciente arquivado não deve aparecer em Comprovantes de Sessões');
+    assert.ok(modalHtml.includes('btnRecDeselectAll') && modalHtml.includes('Desmarcar todos'));
+    assert.ok(modalHtml.includes('btnRecSelectAll') && modalHtml.includes('Selecionar todos'));
+
+    ctx.setAllReceiptPatientsChecked(false);
+    assert.deepEqual(fakeChks.map((c) => c.checked), [false, false]);
+    ctx.setAllReceiptPatientsChecked(true);
+    assert.deepEqual(fakeChks.map((c) => c.checked), [true, true]);
+  });
 });
