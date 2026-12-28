@@ -3610,6 +3610,9 @@ function getEvolutionLegalName(ev){
 
 /* ---------- Sistema de Cores por Paciente ---------- */
 var PATIENT_COLOR_KEY_PREFIX = 'ff_pcolor_';
+var PATIENT_COLORS_CONFIG_KEY = 'CoresPacientes';
+var _cloudPatientColorsMap = null;
+var _hasCloudPatientColorsMap = false;
 var PATIENT_COLOR_PALETTE = [
   { hex: '#DC2626', label: 'Vermelho' },
   { hex: '#B91C1C', label: 'Vinho' },
@@ -3814,6 +3817,98 @@ function openPatientColorModal(patientId){
   openModal(html);
 }
 
+function buildPatientColorsCloudMap(){
+  var map = {};
+  (patients || []).forEach(function(p){
+    if(!p || !p.id) return;
+    var c = getPatientColor(p);
+    if(c) map[String(p.id)] = c;
+  });
+  return map;
+}
+
+function syncPatientColorsToCloud(){
+  if(typeof postAction !== 'function' || typeof scriptUrl !== 'function') return Promise.resolve();
+  var u = scriptUrl();
+  if(!u || u === 'demo') return Promise.resolve();
+  var map = buildPatientColorsCloudMap();
+  _cloudPatientColorsMap = Object.assign({}, map);
+  _hasCloudPatientColorsMap = true;
+  var cfgPatch = {};
+  cfgPatch[PATIENT_COLORS_CONFIG_KEY] = JSON.stringify(map);
+  var req = { action: 'save_config', config: cfgPatch };
+  if(typeof getActiveUsuarioId === 'function'){
+    var uid = getActiveUsuarioId();
+    if(uid) req.usuarioId = uid;
+  }
+  return postAction(req).catch(function(err){
+    console.warn('Aviso ao sincronizar cores dos pacientes na nuvem:', err);
+  });
+}
+
+function hydratePatientColorsFromConfig(cfgRaw){
+  _cloudPatientColorsMap = null;
+  _hasCloudPatientColorsMap = false;
+  if(!cfgRaw) return false;
+  var rawVal;
+  if(Array.isArray(cfgRaw)){
+    for(var i = 0; i < cfgRaw.length; i++){
+      var row = cfgRaw[i];
+      if(row && String(row.Chave || '').trim() === PATIENT_COLORS_CONFIG_KEY){
+        rawVal = row.Valor;
+        break;
+      }
+    }
+  } else if(typeof cfgRaw === 'object'){
+    if(Object.prototype.hasOwnProperty.call(cfgRaw, PATIENT_COLORS_CONFIG_KEY)){
+      rawVal = cfgRaw[PATIENT_COLORS_CONFIG_KEY];
+    }
+  }
+  if(rawVal === undefined || rawVal === null || String(rawVal).trim() === '') return false;
+  try{
+    var parsed = (typeof rawVal === 'string') ? JSON.parse(rawVal) : rawVal;
+    if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)){
+      var cleanMap = {};
+      Object.keys(parsed).forEach(function(pid){
+        var c = normalizePatientColor(parsed[pid]);
+        if(pid && c) cleanMap[String(pid)] = c;
+      });
+      _cloudPatientColorsMap = cleanMap;
+      _hasCloudPatientColorsMap = true;
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+
+function resolveSyncedPatientColor(pid, sheetRow, localMeta){
+  var hasSheetCor = !!(sheetRow && Object.prototype.hasOwnProperty.call(sheetRow, 'Cor'));
+  var sheetCor = hasSheetCor ? normalizePatientColor(sheetRow.Cor) : '';
+  var cloudCor = (_hasCloudPatientColorsMap && _cloudPatientColorsMap)
+    ? normalizePatientColor(_cloudPatientColorsMap[String(pid)] || '')
+    : '';
+  var localCor = normalizePatientColor((localMeta && localMeta.cor) || (function(){
+    try{ return localStorage.getItem(PATIENT_COLOR_KEY_PREFIX + pid) || ''; }catch(e){ return ''; }
+  })());
+
+  var finalCor = '';
+  if(sheetCor){
+    finalCor = sheetCor;
+  } else if(_hasCloudPatientColorsMap){
+    finalCor = cloudCor;
+  } else if(hasSheetCor){
+    finalCor = '';
+  } else {
+    finalCor = localCor;
+  }
+
+  try{
+    if(finalCor) localStorage.setItem(PATIENT_COLOR_KEY_PREFIX + pid, finalCor);
+    else if(_hasCloudPatientColorsMap || hasSheetCor) localStorage.removeItem(PATIENT_COLOR_KEY_PREFIX + pid);
+  }catch(e){}
+  return finalCor;
+}
+
 async function setPatientColor(patientId, newColor, silent){
   var idx = (patients || []).findIndex(function(x){ return x && x.id === patientId; });
   if(idx < 0) return;
@@ -3840,6 +3935,7 @@ async function setPatientColor(patientId, newColor, silent){
     showToast(norm ? ('🎨 Cor atualizada para ' + getPatientDisplayName(patients[idx]) + '!') : ('Cor removida de ' + getPatientDisplayName(patients[idx]) + '.'), 'ok');
   }
   try{
+    await syncPatientColorsToCloud();
     if(typeof postAction === 'function' && typeof scriptUrl === 'function' && scriptUrl() && scriptUrl() !== 'demo'){
       await postAction({ action: 'update_patient', id: patientId, cor: norm });
     }
@@ -5447,6 +5543,9 @@ async function loadData(opts){
       if(typeof hydrateQuickShortcutsFromConfig === 'function'){
         hydrateQuickShortcutsFromConfig(cfg);
       }
+      if(typeof hydratePatientColorsFromConfig === 'function'){
+        hydratePatientColorsFromConfig(cfg);
+      }
       if(Object.prototype.hasOwnProperty.call(cfg, 'AssinaturaDigital')){
         var sigRemote = String(cfg.AssinaturaDigital || '').trim();
         config.signatureDataUrl = sigRemote;
@@ -5520,7 +5619,7 @@ async function loadData(opts){
         objetivos: r.Objetivos || meta.objetivos || '',
         arquivado: savedArch,
         foto: r.Foto || meta.foto || localStorage.getItem('ff_avatar_' + pid) || '',
-        cor: normalizePatientColor(r.Cor || meta.cor || localStorage.getItem('ff_pcolor_' + pid) || ''),
+        cor: resolveSyncedPatientColor(pid, r, meta),
         birthdayEventId: r.BirthdayEventId || meta.birthdayEventId || '',
         criadoEm: r.CriadoEm || ''
       };
@@ -5537,6 +5636,9 @@ async function loadData(opts){
       });
     });
     patients = deduplicatePatientsList(sheetPatients.concat(pendingOfflinePatients));
+    if(!_hasCloudPatientColorsMap && typeof buildPatientColorsCloudMap === 'function' && Object.keys(buildPatientColorsCloudMap()).length > 0){
+      syncPatientColorsToCloud();
+    }
 
     // Auto-descoberta: garante que pacientes com histórico em atendimentos ou agendamentos nunca desapareçam do app
     var existingNamesMap = {};
@@ -6743,6 +6845,7 @@ async function submitPatientForm(existingId){
       showToast('Dados atualizados com sucesso.', 'ok');
 
       try{
+        await syncPatientColorsToCloud();
         var updPatRes = await postAction({
           action: 'update_patient',
           id: existingId,
@@ -6837,6 +6940,7 @@ async function submitPatientForm(existingId){
     showToast('Paciente cadastrado com sucesso!', 'ok');
 
     try{
+      await syncPatientColorsToCloud();
       var createPatRes = await postAction(Object.assign({ action: 'create_patient', calendarId: getUserCalendarId() }, newPatient));
       if(createPatRes && createPatRes.birthdayEventId){
         newPatient.birthdayEventId = createPatRes.birthdayEventId;

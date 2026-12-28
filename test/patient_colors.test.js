@@ -217,4 +217,35 @@ describe('Cores personalizadas por paciente em todas as abas e calendários', ()
     assert.equal(ctx.getPatientColor('p1'), '');
     assert.equal(store[ctx.PATIENT_COLOR_KEY_PREFIX + 'p1'], undefined);
   });
+
+  it('sincroniza cores entre dispositivos via save_config (CoresPacientes) e coluna Cor da planilha', async () => {
+    const { ctx, store } = buildSandbox();
+    const posted = [];
+    ctx.scriptUrl = () => 'https://script.google.com/macros/s/fake/exec';
+    ctx.postAction = async (payload) => { posted.push(payload); return { success: true }; };
+    ctx.patients = [
+      { id: 'p1', nome: 'Dona Maria', arquivado: 'Não', cor: '' },
+      { id: 'p2', nome: 'Seu João', arquivado: 'Não', cor: '' }
+    ];
+
+    await ctx.setPatientColor('p1', '#9333EA', true);
+    const cfgPost = posted.find((p) => p.action === 'save_config' && p.config && p.config.CoresPacientes);
+    assert.ok(cfgPost, 'Deve enviar save_config com CoresPacientes para sincronizar entre dispositivos');
+    assert.deepEqual(JSON.parse(cfgPost.config.CoresPacientes), { p1: '#9333EA' });
+    const patPost = posted.find((p) => p.action === 'update_patient' && p.id === 'p1');
+    assert.equal(patPost.cor, '#9333EA');
+
+    assert.equal(ctx.hydratePatientColorsFromConfig([{ Chave: 'CoresPacientes', Valor: cfgPost.config.CoresPacientes }]), true);
+    assert.equal(ctx.resolveSyncedPatientColor('p1', { ID: 'p1' }, {}), '#9333EA');
+    assert.equal(ctx.resolveSyncedPatientColor('p2', { ID: 'p2' }, {}), '');
+
+    assert.equal(ctx.hydratePatientColorsFromConfig({ CoresPacientes: JSON.stringify({ p2: '#2563EB' }) }), true);
+    assert.equal(ctx.resolveSyncedPatientColor('p1', { ID: 'p1' }, { cor: '#9333EA' }), '');
+    assert.equal(store[ctx.PATIENT_COLOR_KEY_PREFIX + 'p1'], undefined);
+    assert.equal(ctx.resolveSyncedPatientColor('p2', { ID: 'p2' }, {}), '#2563EB');
+
+    const codeGs = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
+    assert.ok(codeGs.includes("'BirthdayEventId', 'Cor'"));
+    assert.ok(codeGs.includes("cor: 'Cor'"));
+  });
 });

@@ -17,7 +17,7 @@ var PAC_HEADERS = [
   'Documento', 'TCLE', 'Contrato', 'FrequenciaSemanal',
   'DiagClinico', 'DiagFuncional', 'Objetivos', 'Arquivado', 'Foto', 'NomeFantasia', 'OldNome',
   'ReajusteData', 'ReajusteValor', 'ValorAnterior', 'ValorAnteriorAte',
-  'ResponsavelPagamento', 'ResponsavelCpf', 'BirthdayEventId'
+  'ResponsavelPagamento', 'ResponsavelCpf', 'BirthdayEventId', 'Cor'
 ];
 var EVO_HEADERS = ['ID', 'PacienteID', 'PacienteNome', 'Data', 'Hora', 'PA', 'FC', 'EstadoClinico', 'Condutas', 'CriadoEm', 'SPO2', 'Observacoes'];
 var AGEND_HEADERS = [
@@ -2559,7 +2559,8 @@ function doPost(e) {
         body.valorAnteriorAte || '',
         body.responsavelPagamento || '',
         body.responsavelCpf || '',
-        newBdayRes.birthdayEventId || ''
+        newBdayRes.birthdayEventId || '',
+        body.cor || ''
       ]));
       result.birthdayEventId = newBdayRes.birthdayEventId || '';
       if (newBdayRes.warning) result.calendarWarning = newBdayRes.warning;
@@ -2605,7 +2606,8 @@ function doPost(e) {
         valorAnterior: 'ValorAnterior',
         valorAnteriorAte: 'ValorAnteriorAte',
         responsavelPagamento: 'ResponsavelPagamento',
-        responsavelCpf: 'ResponsavelCpf'
+        responsavelCpf: 'ResponsavelCpf',
+        cor: 'Cor'
       };
       for (var fKey in pacMap) {
         if (body[fKey] !== undefined) {
