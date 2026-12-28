@@ -487,19 +487,88 @@ function findUserRowByEmail_(uSheet, email) {
   return null;
 }
 
-function hashAccessPin_(pin, salt) {
-  var cleanPin = normalizeAccessPin_(pin);
-  if (!cleanPin) return '';
-  var input = 'ff_pin_v1:' + String(salt || '').trim().toLowerCase() + ':' + cleanPin;
-  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input, Utilities.Charset.UTF_8);
+function _digestHex_(bytes) {
   var hex = '';
-  for (var i = 0; i < digest.length; i++) {
-    var b = digest[i];
+  for (var i = 0; i < bytes.length; i++) {
+    var b = bytes[i];
     if (b < 0) b += 256;
     var h = b.toString(16);
     hex += (h.length === 1 ? '0' : '') + h;
   }
   return hex;
+}
+
+function _safeEqualHex_(a, b) {
+  a = String(a || '').toLowerCase();
+  b = String(b || '').toLowerCase();
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function getPinKdfIterations_() {
+  var padrao = 12000;
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var valor = parseInt((props && props.getProperty('FISIOFLOW_PIN_KDF_ITERATIONS')) || '', 10);
+    if (isFinite(valor) && valor >= 1000 && valor <= 200000) return valor;
+  } catch (e) {}
+  return padrao;
+}
+
+// Compatibilidade com hashes antigos (SHA-256 simples). Nunca usar para novos PINs.
+function hashLegacyAccessPin_(pin, salt) {
+  var cleanPin = normalizeAccessPin_(pin);
+  if (!cleanPin) return '';
+  var input = 'ff_pin_v1:' + String(salt || '').trim().toLowerCase() + ':' + cleanPin;
+  return _digestHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input, Utilities.Charset.UTF_8));
+}
+
+function _pbkdf2Sha256Hex_(password, salt, iterations) {
+  // PBKDF2-HMAC-SHA256, bloco 1 (saída de 32 bytes). HMAC nativo do Apps Script.
+  var pass = String(password);
+  var u = Utilities.computeHmacSha256Signature(String(salt) + '\x00\x00\x00\x01', pass);
+  var t = [];
+  for (var i = 0; i < u.length; i++) t[i] = u[i];
+  for (var j = 1; j < iterations; j++) {
+    u = Utilities.computeHmacSha256Signature(u, pass);
+    for (var k = 0; k < u.length; k++) t[k] = t[k] ^ u[k];
+  }
+  return _digestHex_(t);
+}
+
+function hashAccessPin_(pin, salt) {
+  var cleanPin = normalizeAccessPin_(pin);
+  if (!cleanPin) return '';
+  var iterations = getPinKdfIterations_();
+  var saltMaterial = 'ff_pin_v2:' + String(salt || '').trim().toLowerCase();
+  return 'pbkdf2_sha256$' + iterations + '$' + _pbkdf2Sha256Hex_(cleanPin, saltMaterial, iterations);
+}
+
+function verifyAccessPin_(pin, salt, storedHash) {
+  var stored = String(storedHash || '').trim();
+  var cleanPin = normalizeAccessPin_(pin);
+  if (!stored || !cleanPin) return false;
+  var m = stored.match(/^pbkdf2_sha256\$(\d+)\$([0-9a-f]{64})$/i);
+  if (m) {
+    var iterations = parseInt(m[1], 10);
+    if (!isFinite(iterations) || iterations < 1000 || iterations > 200000) return false;
+    var saltMaterial = 'ff_pin_v2:' + String(salt || '').trim().toLowerCase();
+    return _safeEqualHex_(_pbkdf2Sha256Hex_(cleanPin, saltMaterial, iterations), m[2]);
+  }
+  // Contas antigas: hash SHA-256 de 64 hex. Migra para PBKDF2 no próximo uso.
+  if (/^[0-9a-f]{64}$/i.test(stored)) {
+    return _safeEqualHex_(hashLegacyAccessPin_(pin, salt), stored);
+  }
+  return false;
+}
+
+function hashRecoveryCode_(code, salt) {
+  // Código temporário de recuperação; continua com SHA-256 para compatibilidade
+  // com hashes já emitidos (validade curta, não é senha de longo prazo).
+  var input = 'ff_pin_v1:' + String(salt || '').trim().toLowerCase() + ':' + String(code || '').trim();
+  return _digestHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input, Utilities.Charset.UTF_8));
 }
 var DRIVE_USERS_FOLDER_NAME = 'FisioFlow - Planilhas de Usuários';
 var DRIVE_ORPHANS_SUBFOLDER_NAME = '_Duplicadas_Revisar';
@@ -829,7 +898,7 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
       if (!rawPin) {
         throw new Error('PIN_REQUIRED:Esta conta é protegida por PIN. Informe seu PIN de acesso para sincronizar este dispositivo.');
       }
-      if (hashAccessPin_(rawPin, foundRowUid) !== foundPinHash) {
+      if (!verifyAccessPin_(rawPin, foundRowUid, foundPinHash)) {
         var failTotal = recordPinFailure_(lockScope);
         if (failTotal >= PIN_MAX_ATTEMPTS) {
           throw new Error('PIN_LOCKED:Muitas tentativas incorretas de PIN. Por segurança, aguarde 15 minutos antes de tentar novamente.');
@@ -837,6 +906,14 @@ function resolveSpreadsheet_(usuarioId, meta, options) {
         throw new Error('PIN_INVALID:PIN incorreto. Verifique o PIN da sua conta e tente novamente.');
       }
       resetPinFailures_(lockScope);
+      // Migra hash antigo (SHA-256 simples) para PBKDF2 sem exigir novo login.
+      if (String(foundPinHash).indexOf('pbkdf2_sha256$') !== 0) {
+        try {
+          var upgradedPinHash = hashAccessPin_(rawPin, foundRowUid);
+          uSheet.getRange(foundRowIdx, 9).setValue(upgradedPinHash);
+          foundPinHash = upgradedPinHash;
+        } catch (eUpgradePin) {}
+      }
     }
 
     // Conta legada sem PIN: não permita definir o PIN no login (qualquer um poderia assumir a conta).
@@ -1939,9 +2016,10 @@ function doGet(e) {
     return ContentService.createTextOutput(JSON.stringify(result))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (errGet) {
+    try { console.error('Erro ao consultar planilha: ' + (errGet && errGet.message ? errGet.message : errGet)); } catch (eLog) {}
     return ContentService.createTextOutput(JSON.stringify({
       success: false,
-      error: 'Erro ao consultar planilha: ' + (errGet.message || String(errGet))
+      error: 'Não foi possível consultar os dados agora. Tente novamente.'
     })).setMimeType(ContentService.MimeType.JSON);
   } finally {
     _currentSS_ = null;
@@ -2079,7 +2157,7 @@ function doPost(e) {
       var foundUser = uSheetReset ? findUserRowByEmail_(uSheetReset, reqEmail) : null;
       if (foundUser && foundUser.uid) {
         var recoveryCode = generateRecoveryCode_();
-        var codeHash = hashAccessPin_(recoveryCode, 'reset:' + reqEmail);
+        var codeHash = hashRecoveryCode_(recoveryCode, 'reset:' + reqEmail);
         var nowMs = Date.now();
         writePinResetRecord_(reqEmail, {
           codeHash: codeHash,
@@ -2162,7 +2240,7 @@ function doPost(e) {
         return ContentService.createTextOutput(JSON.stringify(result))
           .setMimeType(ContentService.MimeType.JSON);
       }
-      if (hashAccessPin_(confCode, 'reset:' + confEmail) !== recReset.codeHash) {
+      if (hashRecoveryCode_(confCode, 'reset:' + confEmail) !== recReset.codeHash) {
         recReset.attempts = (recReset.attempts || 0) + 1;
         if (recReset.attempts >= PIN_RESET_MAX_ATTEMPTS) {
           clearPinResetRecord_(confEmail);
@@ -2276,7 +2354,7 @@ function doPost(e) {
           var canonicalUid = String(pinRows[pi][0] || '').trim();
           if (savedHash) {
             assertPinNotLocked_(canonicalUid);
-            if (!currentPin || hashAccessPin_(currentPin, canonicalUid) !== savedHash) {
+            if (!currentPin || !verifyAccessPin_(currentPin, canonicalUid, savedHash)) {
               recordPinFailure_(canonicalUid);
               result.success = false;
               result.requiresPin = true;
@@ -2326,7 +2404,7 @@ function doPost(e) {
           var delSavedHash = String(delRows[di][8] || '').trim();
           if (delSavedHash) {
             assertPinNotLocked_(delCanonicalUid);
-            if (!delPin || hashAccessPin_(delPin, delCanonicalUid) !== delSavedHash) {
+            if (!delPin || !verifyAccessPin_(delPin, delCanonicalUid, delSavedHash)) {
               recordPinFailure_(delCanonicalUid);
               result.success = false;
               result.requiresPin = true;
@@ -3025,8 +3103,13 @@ function doPost(e) {
     } else if (errMsg.indexOf('PIN_REQUIRED:') === 0 || errMsg.indexOf('PIN_INVALID:') === 0) {
       result.requiresPin = true;
       result.error = errMsg.replace(/^PIN_(?:REQUIRED|INVALID):/, '');
+    } else if (errMsg.indexOf('PIN_SETUP_REQUIRED:') === 0) {
+      result.requiresPin = true;
+      result.code = 'PIN_SETUP_REQUIRED';
+      result.error = errMsg.replace(/^PIN_SETUP_REQUIRED:/, '');
     } else {
-      result.error = 'Exceção interna no script: ' + errMsg;
+      try { console.error('Erro interno: ' + errMsg); } catch (eLog) {}
+      result.error = 'Não foi possível concluir a operação agora. Tente novamente.';
     }
   } finally {
     _currentSS_ = null;
