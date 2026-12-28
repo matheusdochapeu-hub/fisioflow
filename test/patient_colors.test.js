@@ -1,0 +1,215 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const htmlPath = path.join(__dirname, '..', 'atendimentos.html');
+const htmlSource = fs.readFileSync(htmlPath, 'utf8');
+
+function extractMainScript(html) {
+  const scripts = [...html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)]
+    .map((m) => m[1])
+    .filter((s) => s.trim().length > 1000);
+  assert.ok(scripts.length > 0, 'Script principal não encontrado em atendimentos.html');
+  return scripts[scripts.length - 1];
+}
+
+function buildSandbox() {
+  const store = {};
+  const elements = {};
+  const makeEl = (id) => {
+    const classes = new Set();
+    const attrs = {};
+    const el = {
+      id,
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      title: '',
+      className: '',
+      style: {},
+      classList: {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        toggle: (c, force) => {
+          if (force === true) classes.add(c);
+          else if (force === false) classes.delete(c);
+          else if (classes.has(c)) classes.delete(c);
+          else classes.add(c);
+        },
+        contains: (c) => classes.has(c)
+      },
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      getAttribute: (k) => attrs[k] || null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      scrollIntoView: () => {}
+    };
+    elements[id] = el;
+    return el;
+  };
+
+  [
+    'patientsContainer', 'patientListCount', 'patientSearchInput', 'clearPatientSearch',
+    'evosFeedContainer', 'evoFilterPatient', 'evoFilterMonth', 'evoSort',
+    'entryList', 'emptyState', 'metricRecebido', 'metricPendente', 'statSessoes',
+    'statPacientes', 'statTotal', 'statTicket', 'finTicketNote', 'finRealVal', 'finRealSub',
+    'finScheduledVal', 'finScheduledSub', 'finPossibleVal', 'finPossibleSub', 'patientFilter',
+    'calMonthLabel', 'calGrid', 'calDayDetails',
+    'agendaViewBtnMonth', 'agendaViewBtnWeek', 'agendaViewBtnDay', 'agendaWeekStartBtn',
+    'agendaToggleScopeBtn', 'agendaMonthLabel', 'agendaCalPeriodTitle', 'agendaFilterPatient',
+    'agendaFilterStatus', 'agendaKpiTotal', 'agendaKpiTotalLabel', 'agendaKpiPending',
+    'agendaKpiDone', 'agendaKpiVacation', 'agendaCalSummary', 'agendaCalendarGrid',
+    'agendaDayHeader', 'agendaDayList', 'agendaBirthdayBanner', 'agendaHolidayBanner',
+    'agendaShowNotifsBtn', 'agendaBirthdayTabBadge', 'agendaKpiCardTotal', 'agendaKpiCardPending',
+    'agendaKpiCardDone', 'agendaKpiCardVacation'
+  ].forEach(makeEl);
+
+  const ctx = {
+    console, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp,
+    parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent,
+    URLSearchParams, URL,
+    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
+    navigator: { onLine: false },
+    location: { href: 'http://localhost/', search: '', hash: '' },
+    history: { pushState: () => {}, replaceState: () => {} },
+    localStorage: {
+      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); },
+      removeItem: (k) => { delete store[k]; }
+    },
+    document: {
+      getElementById: (id) => elements[id] || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      body: { classList: { add: () => {}, remove: () => {} } }
+    },
+    window: { addEventListener: () => {}, innerWidth: 420, location: { href: 'http://localhost/', search: '', hash: '' }, matchMedia: () => ({ matches: false }) }
+  };
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+
+  const mainScript = extractMainScript(htmlSource);
+  assert.doesNotThrow(() => new vm.Script(mainScript), 'Sintaxe JS deve ser válida');
+
+  const safeScript = mainScript
+    .replace(/window\.addEventListener\s*\(/g, '(function(){})(')
+    .replace(/document\.addEventListener\s*\(/g, '(function(){})(')
+    .replace(/\b(initApp|boot|init|verificarModoDev)\s*\(\s*\)\s*;/g, '')
+    .replace(/\bcontabilizarAcesso\s*\([^)]*\)\s*;/g, '');
+  vm.createContext(ctx);
+  vm.runInContext(safeScript, ctx);
+
+  ctx.updateGCalBannerUI = () => {};
+  ctx.updateCheckinTabVisibility = () => {};
+  ctx.verificarConexaoGCalSilenciosa = () => {};
+  ctx.populateAgendaFilters = () => {};
+  ctx.renderAgendaBirthdayNotification = () => {};
+  ctx.renderPendingEvolutionsBanner = () => {};
+  ctx.reconcileSchedulesWithEntries = () => {};
+  ctx.rebuildFinancialDupIndex = () => {};
+  ctx.renderDepartureFromHomeCard = () => '';
+  ctx.renderTransitionCardBetweenSchedules = () => '';
+  ctx.requestRoutesCalculation = () => {};
+  ctx.isFinancialsHidden = () => false;
+  ctx.updateEyeButtonUI = () => {};
+  ctx.updateWorkedHoursCard = () => {};
+  ctx.showToast = () => {};
+  ctx.scriptUrl = () => 'demo';
+  return { ctx, store, elements };
+}
+
+describe('Cores personalizadas por paciente em todas as abas e calendários', () => {
+  it('valida, normaliza e converte cores hex com segurança', () => {
+    const { ctx } = buildSandbox();
+    assert.equal(ctx.normalizePatientColor('#9333ea'), '#9333EA');
+    assert.equal(ctx.normalizePatientColor('#abc'), '#AABBCC');
+    assert.equal(ctx.normalizePatientColor('red;background:url(x)'), '');
+    assert.equal(ctx.normalizePatientColor(''), '');
+    assert.equal(ctx.hexToRgba('#2563EB', 0.16), 'rgba(37,99,235,0.16)');
+  });
+
+  it('atribui cor ao paciente e propaga para Pacientes, Agenda (Mês/Semana/Dia), Evoluções e Finanças/Calendário', async () => {
+    const { ctx, store, elements } = buildSandbox();
+    ctx.patients = [
+      { id: 'p1', nome: 'Maria das Graças', nomeFantasia: 'Dona Maria', valorPadrao: '120', arquivado: 'Não', cor: '' },
+      { id: 'p2', nome: 'João Carlos', nomeFantasia: 'Seu João', valorPadrao: '130', arquivado: 'Não', cor: '' }
+    ];
+    ctx.schedules = [
+      { id: 's1', pacienteId: 'p1', pacienteNome: 'Maria das Graças', data: '2026-12-10', hora: '09:00', status: 'Agendado', valor: 120 },
+      { id: 's2', pacienteId: 'p2', pacienteNome: 'João Carlos', data: '2026-12-10', hora: '10:30', status: 'Realizado', valor: 130 }
+    ];
+    ctx.entries = [
+      { id: 'e1', nome: 'Maria das Graças', data: '2026-12-10', hora: '14:00', valor: 120, status: 'Pendente' }
+    ];
+    ctx.evolutions = [
+      { id: 'ev1', pacienteId: 'p1', pacienteNome: 'Maria das Graças', data: '2026-12-10', hora: '09:00', estadoClinico: 'Boa disposição', condutas: 'Treino de marcha' }
+    ];
+
+    ctx.currentMonth = new Date(2026, 11, 1);
+    ctx.calMonth = new Date(2026, 11, 1);
+    ctx.calSelectedDay = '2026-12-10';
+    ctx.agendaMonth = new Date(2026, 11, 1);
+    ctx.agendaAnchorDate = '2026-12-10';
+    ctx.agendaSelectedDay = '2026-12-10';
+
+    await ctx.setPatientColor('p1', '#9333EA', true);
+    await ctx.setPatientColor('p2', '#2563EB', true);
+
+    assert.equal(ctx.getPatientColor('p1'), '#9333EA');
+    assert.equal(store[ctx.PATIENT_COLOR_KEY_PREFIX + 'p1'], '#9333EA');
+
+    const avHtml = ctx.renderPatientAvatar(ctx.patients[0]);
+    assert.ok(avHtml.includes('#9333EA'));
+    assert.ok(avHtml.includes('rgba(147,51,234,0.16)'));
+
+    ctx.renderPatientsTab();
+    assert.ok(elements.patientsContainer.innerHTML.includes('border-left:4px solid #9333EA'));
+    assert.ok(elements.patientsContainer.innerHTML.includes('border-left:4px solid #2563EB'));
+    assert.ok(elements.patientsContainer.innerHTML.includes('Cor do paciente'));
+
+    ctx.setAgendaViewMode('month');
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-pat-dot'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('#9333EA'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('#2563EB'));
+
+    ctx.agendaSelectedDay = '2026-12-10';
+    ctx.setAgendaViewMode('week');
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('border-left:3.5px solid #9333EA'));
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('border-left:3.5px solid #2563EB'));
+
+    ctx.agendaAnchorDate = '2026-12-10';
+    ctx.setAgendaViewMode('day');
+    assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-pat-dot'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('border-left:4px solid #9333EA'));
+    assert.ok(elements.agendaDayList.innerHTML.includes('border-left:4px solid #2563EB'));
+
+    ctx.renderEvolutionsTab();
+    assert.ok(elements.evosFeedContainer.innerHTML.includes('border-left:4px solid #9333EA'));
+    assert.ok(elements.evosFeedContainer.innerHTML.includes('patient-color-dot'));
+
+    ctx.renderList();
+    assert.ok(elements.entryList.innerHTML.includes('border-left:4px solid #9333EA'));
+    ctx.renderWorkCalendar();
+    assert.ok(elements.calGrid.innerHTML.includes('cal-pat-dot'));
+    assert.ok(elements.calGrid.innerHTML.includes('#9333EA'));
+    assert.ok(elements.calDayDetails.innerHTML.includes('border-left:3.5px solid #9333EA'));
+
+    let modalHtml = '';
+    ctx.openModal = (h) => { modalHtml = h; };
+    ctx.openPatientColorModal('p1');
+    assert.ok(modalHtml.includes('Cor do Paciente'));
+    assert.ok(modalHtml.includes('pcolor-swatch'));
+
+    ctx.openPatientForm('p1');
+    assert.ok(modalHtml.includes('id="pFormCor"'));
+    assert.ok(modalHtml.includes('Cor de Destaque do Paciente'));
+
+    await ctx.setPatientColor('p1', '', true);
+    assert.equal(ctx.getPatientColor('p1'), '');
+    assert.equal(store[ctx.PATIENT_COLOR_KEY_PREFIX + 'p1'], undefined);
+  });
+});
