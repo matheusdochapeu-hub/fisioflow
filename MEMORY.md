@@ -120,3 +120,11 @@ A interface é composta por 5 abas com proporção uniforme de 20%, sem quebra d
 - Novos PINs usam PBKDF2; manter verificação do hash legado até todos migrarem.
 - Não devolver err.toString() ao cliente; logs privados com mensagem genérica.
 - Pendências desta rodada: 2FA/TOTP, migração de dados do Drive do desenvolvedor e logging de segurança dedicado.
+
+
+## [2026-12-28 14:35] - Logging de seguranca do PIN
+
+- recordPinFailure_ registra ARGOS_PIN_FAIL com a chave hash do escopo e a contagem.
+- assertPinNotLocked_ registra ARGOS_PIN_LOCKED quando o limite e atingido.
+- Logs sao enviados ao console/Stackdriver do Apps Script sem e-mail nem PIN em texto claro.
+- Alertas podem ser configurados no Google Cloud Logging filtrando por ARGOS_PIN_FAIL/ARGOS_PIN_LOCKED.
