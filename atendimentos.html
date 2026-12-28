@@ -270,31 +270,32 @@
     box-shadow:0 0 0 1px rgba(255,255,255,0.85);
   }
   .pcolor-picker-wrap{
-    display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:6px;
+    display:grid;grid-template-columns:repeat(6, 1fr);gap:10px;justify-items:center;
+    align-items:center;margin-top:8px;padding:10px 8px;
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);
   }
   .pcolor-swatch{
-    width:28px;height:28px;border-radius:999px;border:2px solid rgba(255,255,255,0.9);
-    cursor:pointer;padding:0;box-shadow:0 1px 3px rgba(0,0,0,0.16);
+    width:34px;height:34px;border-radius:999px;border:2.5px solid rgba(255,255,255,0.95);
+    cursor:pointer;padding:0;box-shadow:0 2px 5px rgba(0,0,0,0.14);
     transition:transform .12s ease,box-shadow .12s ease;flex-shrink:0;
-    display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800;
+    display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:800;
   }
-  .pcolor-swatch:hover{transform:scale(1.1);}
+  .pcolor-swatch:hover{transform:scale(1.12);}
   .pcolor-swatch.active{
-    transform:scale(1.12);
-    box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--ink);
+    transform:scale(1.14);
+    box-shadow:0 0 0 2.5px #fff, 0 0 0 4.5px var(--ink);
   }
-  .pcolor-swatch-clear{
-    background:var(--surface);color:var(--ink-soft);border:1.5px dashed var(--line-strong);
-    box-shadow:none;font-size:11px;font-weight:700;width:auto;padding:0 9px;height:28px;
+  .pcolor-footer-row{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    margin-top:8px;font-size:12px;color:var(--ink-soft);
   }
-  .pcolor-custom-lbl{
-    display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 9px;
-    border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);
-    font-size:11px;font-weight:600;color:var(--ink-soft);cursor:pointer;
+  .pcolor-clear-btn{
+    background:var(--surface);color:var(--ink-soft);border:1px dashed var(--line-strong);
+    border-radius:999px;font-size:11.5px;font-weight:600;padding:5px 12px;cursor:pointer;
+    transition:all .12s ease;width:auto;
   }
-  .pcolor-custom-lbl input[type="color"]{
-    width:16px;height:16px;padding:0;border:none;background:transparent;cursor:pointer;
-  }
+  .pcolor-clear-btn:hover{border-color:var(--danger);color:var(--danger);}
+  .pcolor-clear-btn.active{border-style:solid;border-color:var(--primary);color:var(--primary-deep);background:var(--primary-soft);}
 
   .card{
     background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
@@ -3610,19 +3611,40 @@ function getEvolutionLegalName(ev){
 /* ---------- Sistema de Cores por Paciente ---------- */
 var PATIENT_COLOR_KEY_PREFIX = 'ff_pcolor_';
 var PATIENT_COLOR_PALETTE = [
-  { hex: '#C05621', label: 'Terracota' },
   { hex: '#DC2626', label: 'Vermelho' },
-  { hex: '#DB2777', label: 'Rosa' },
+  { hex: '#B91C1C', label: 'Vinho' },
+  { hex: '#E11D48', label: 'Carmim' },
+  { hex: '#EA580C', label: 'Laranja' },
+  { hex: '#C05621', label: 'Terracota' },
+  { hex: '#D97706', label: 'Âmbar' },
+  { hex: '#CA8A04', label: 'Mostarda' },
+  { hex: '#92400E', label: 'Caramelo' },
+  { hex: '#DB2777', label: 'Rosa Pink' },
+  { hex: '#EC4899', label: 'Rosa Claro' },
+  { hex: '#A21CAF', label: 'Magenta' },
   { hex: '#9333EA', label: 'Roxo' },
+  { hex: '#7C3AED', label: 'Violeta' },
   { hex: '#4F46E5', label: 'Índigo' },
+  { hex: '#1D4ED8', label: 'Azul Royal' },
   { hex: '#2563EB', label: 'Azul' },
-  { hex: '#0284C7', label: 'Azul Claro' },
+  { hex: '#0284C7', label: 'Azul Celeste' },
+  { hex: '#0891B2', label: 'Ciano' },
   { hex: '#0D9488', label: 'Verde-água' },
+  { hex: '#059669', label: 'Esmeralda' },
   { hex: '#16A34A', label: 'Verde' },
   { hex: '#65A30D', label: 'Oliva' },
-  { hex: '#D97706', label: 'Âmbar' },
-  { hex: '#475569', label: 'Grafite' }
+  { hex: '#64748B', label: 'Cinza Azulado' },
+  { hex: '#334155', label: 'Grafite' }
 ];
+
+function getPatientColorName(hex){
+  var norm = normalizePatientColor(hex);
+  if(!norm) return '';
+  for(var i = 0; i < PATIENT_COLOR_PALETTE.length; i++){
+    if(PATIENT_COLOR_PALETTE[i].hex === norm) return PATIENT_COLOR_PALETTE[i].label;
+  }
+  return 'Personalizada';
+}
 
 function normalizePatientColor(raw){
   var s = String(raw || '').trim();
@@ -3695,6 +3717,7 @@ function renderPatientColorDotsStrip(colorsList, maxDots){
 
 function renderPatientColorPickerHtml(currentCor, mode, patientId){
   var norm = normalizePatientColor(currentCor);
+  var corLabel = getPatientColorName(norm);
   var isModal = mode === 'modal';
   var safePid = escapeJsAttr(patientId || '');
   var swatches = PATIENT_COLOR_PALETTE.map(function(item){
@@ -3705,20 +3728,17 @@ function renderPatientColorPickerHtml(currentCor, mode, patientId){
     return '<button type="button" class="pcolor-swatch' + (active ? ' active' : '') + '" data-color="' + item.hex + '" style="background:' + item.hex + ';" title="' + escapeHtml(item.label) + '" aria-label="Cor ' + escapeHtml(item.label) + '" onclick="' + clickFn + '">' + (active ? '✓' : '') + '</button>';
   }).join('');
 
-  var customHandler = isModal
-    ? ('setPatientColor(\'' + safePid + '\', this.value)')
-    : ('selectPatientFormColor(this.value)');
   var clearHandler = isModal
     ? ('setPatientColor(\'' + safePid + '\', \'\')')
     : ('selectPatientFormColor(\'\')');
+  var statusId = isModal ? 'pColorModalSelectedName' : 'pFormSelectedColorName';
 
   return '<div class="pcolor-picker-wrap" id="' + (isModal ? 'pColorModalPalette' : 'pFormColorPalette') + '">' +
     swatches +
-    '<label class="pcolor-custom-lbl" title="Escolher cor personalizada">' +
-      '<input type="color" id="' + (isModal ? 'pColorModalCustom' : 'pFormColorCustom') + '" value="' + (norm || '#2563EB') + '" onchange="' + customHandler + '">' +
-      '<span>Outra</span>' +
-    '</label>' +
-    '<button type="button" class="pcolor-swatch pcolor-swatch-clear' + (!norm ? ' active' : '') + '" data-color="" onclick="' + clearHandler + '" title="Remover cor de destaque">Sem cor</button>' +
+  '</div>' +
+  '<div class="pcolor-footer-row">' +
+    '<span id="' + statusId + '">' + (norm ? (renderPatientColorDot(norm, 10) + '<strong>' + escapeHtml(corLabel) + '</strong>') : 'Nenhuma cor selecionada') + '</span>' +
+    '<button type="button" class="pcolor-clear-btn' + (!norm ? ' active' : '') + '" data-color="" onclick="' + clearHandler + '">✕ Sem cor</button>' +
   '</div>';
 }
 
@@ -3726,8 +3746,6 @@ function selectPatientFormColor(hexVal){
   var norm = normalizePatientColor(hexVal);
   var inp = document.getElementById('pFormCor');
   if(inp) inp.value = norm;
-  var customInp = document.getElementById('pFormColorCustom');
-  if(customInp && norm) customInp.value = norm;
   var palette = document.getElementById('pFormColorPalette');
   if(palette){
     var btns = palette.querySelectorAll('.pcolor-swatch');
@@ -3737,6 +3755,12 @@ function selectPatientFormColor(hexVal){
       b.classList.toggle('active', isAct);
       if(bc) b.textContent = isAct ? '✓' : '';
     });
+  }
+  var statusEl = document.getElementById('pFormSelectedColorName');
+  if(statusEl){
+    statusEl.innerHTML = norm
+      ? (renderPatientColorDot(norm, 10) + '<strong>' + escapeHtml(getPatientColorName(norm)) + '</strong>')
+      : 'Nenhuma cor selecionada';
   }
   var prev = document.getElementById('pFormPhotoPreview');
   var photoData = document.getElementById('pFormPhotoData');
@@ -3765,24 +3789,25 @@ function openPatientColorModal(patientId){
   var p = (patients || []).find(function(x){ return x && x.id === patientId; });
   if(!p) return;
   var curCor = getPatientColor(p);
+  var corName = getPatientColorName(curCor);
   var dispName = getPatientDisplayName(p);
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal" style="max-width:440px;">' +
       '<div class="grabber"></div>' +
-      '<h2>🎨 Cor do Paciente</h2>' +
-      '<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 12px;line-height:1.45;">' +
-        'Esta cor acompanha <strong>' + escapeHtml(dispName) + '</strong> em todas as abas: Pacientes, Agenda, Evoluções, Finanças e Calendários.' +
+      '<h2>🎨 Paleta de cores</h2>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin:4px 0 12px;line-height:1.45;">' +
+        'Toque em uma cor abaixo para destacar <strong>' + escapeHtml(dispName) + '</strong> na Agenda, Evoluções, Finanças e Calendários.' +
       '</p>' +
-      '<div id="pColorModalPreview" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);' + (curCor ? ('border-left:4px solid ' + curCor + ';') : '') + '">' +
+      '<div id="pColorModalPreview" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:10px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm);' + (curCor ? ('border-left:4px solid ' + curCor + ';') : '') + '">' +
         renderPatientAvatar(p) +
         '<div style="min-width:0;flex:1;">' +
           '<div style="font-family:\'Source Serif 4\',serif;font-weight:700;font-size:15px;color:var(--ink);">' + renderPatientColorDot(curCor) + escapeHtml(dispName) + '</div>' +
-          '<div style="font-size:11.5px;color:var(--ink-soft);">' + (curCor ? ('Cor ativa: ' + curCor) : 'Sem cor atribuída (padrão do app)') + '</div>' +
+          '<div style="font-size:11.5px;color:var(--ink-soft);">' + (curCor ? ('Cor selecionada: ' + escapeHtml(corName)) : 'Sem cor definida (padrão)') + '</div>' +
         '</div>' +
       '</div>' +
       renderPatientColorPickerHtml(curCor, 'modal', p.id) +
       '<div class="btn-row" style="margin-top:16px;">' +
-        '<button type="button" class="btn primary" onclick="closeModal()">Concluir</button>' +
+        '<button type="button" class="btn primary" onclick="closeModal()">Pronto</button>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -6136,7 +6161,7 @@ function renderSinglePatientCardHtml(p){
         '<button class="btn-pill primary-accent" onclick="openNewEvolution(\''+escapeJsAttr(p.id)+'\')"><span>&#129658;</span> Evolução</button>' +
         '<button class="btn-pill outline" onclick="openPatientEvolutions(\''+escapeJsAttr(p.id)+'\')"><span>&#128203;</span> Evoluções</button>' +
         '<button class="btn-pill outline" onclick="openVitalSignsHistoryModal(\''+escapeJsAttr(p.id)+'\')"><span>&#128200;</span> Histórico de sinais vitais</button>' +
-        '<button class="btn-pill outline" onclick="openPatientColorModal(\''+escapeJsAttr(p.id)+'\')"><span>&#127912;</span> Cor do paciente' + colorSwatchMini + '</button>' +
+        '<button class="btn-pill outline" onclick="openPatientColorModal(\''+escapeJsAttr(p.id)+'\')"><span>&#127912;</span> Paleta de cores' + colorSwatchMini + '</button>' +
         '<button class="btn-pill outline" onclick="openPatientForm(\''+escapeJsAttr(p.id)+'\')"><span>&#128100;</span> Dados cadastrais</button>' +
         '<button class="btn-pill outline" onclick="openPatientFilesModal(\''+escapeJsAttr(p.id)+'\', \'exame\')"><span>&#128221;</span> Exames</button>' +
         '<button class="btn-pill outline" onclick="openPatientFilesModal(\''+escapeJsAttr(p.id)+'\', \'documento\')"><span>&#128193;</span> Documentos</button>' +
@@ -6328,9 +6353,9 @@ function openPatientForm(patientId){
         '</div>' +
       '</div>' +
 
-      '<div class="form-section-title">Cor de Destaque do Paciente</div>' +
+      '<div class="form-section-title">Paleta de cores</div>' +
       '<div style="margin-bottom:12px;background:var(--bg);padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--line);">' +
-        '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:4px;">Acompanha o paciente em Agendamentos, Evoluções, Finanças e Calendários.</div>' +
+        '<div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:4px;">Escolha uma cor para destacar o paciente na Agenda, Evoluções, Finanças e Calendários.</div>' +
         '<input type="hidden" id="pFormCor" value="'+escapeHtml(currentCor)+'">' +
         renderPatientColorPickerHtml(currentCor, 'form', p ? p.id : '') +
       '</div>' +

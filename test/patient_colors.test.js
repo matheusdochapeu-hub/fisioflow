@@ -169,7 +169,7 @@ describe('Cores personalizadas por paciente em todas as abas e calendários', ()
     ctx.renderPatientsTab();
     assert.ok(elements.patientsContainer.innerHTML.includes('border-left:4px solid #9333EA'));
     assert.ok(elements.patientsContainer.innerHTML.includes('border-left:4px solid #2563EB'));
-    assert.ok(elements.patientsContainer.innerHTML.includes('Cor do paciente'));
+    assert.ok(elements.patientsContainer.innerHTML.includes('Paleta de cores'));
 
     ctx.setAgendaViewMode('month');
     assert.ok(elements.agendaCalendarGrid.innerHTML.includes('cal-pat-dot'));
@@ -198,15 +198,20 @@ describe('Cores personalizadas por paciente em todas as abas e calendários', ()
     assert.ok(elements.calGrid.innerHTML.includes('#9333EA'));
     assert.ok(elements.calDayDetails.innerHTML.includes('border-left:3.5px solid #9333EA'));
 
+    assert.equal(ctx.PATIENT_COLOR_PALETTE.length, 24);
     let modalHtml = '';
     ctx.openModal = (h) => { modalHtml = h; };
     ctx.openPatientColorModal('p1');
-    assert.ok(modalHtml.includes('Cor do Paciente'));
+    assert.ok(modalHtml.includes('Paleta de cores'));
+    assert.ok(modalHtml.includes('Cor selecionada: Roxo'));
     assert.ok(modalHtml.includes('pcolor-swatch'));
+    assert.ok(!modalHtml.includes('type="color"'));
+    assert.ok(!modalHtml.includes('Cor ativa: #'));
 
     ctx.openPatientForm('p1');
     assert.ok(modalHtml.includes('id="pFormCor"'));
-    assert.ok(modalHtml.includes('Cor de Destaque do Paciente'));
+    assert.ok(modalHtml.includes('Paleta de cores'));
+    assert.ok(!modalHtml.includes('type="color"'));
 
     await ctx.setPatientColor('p1', '', true);
     assert.equal(ctx.getPatientColor('p1'), '');
