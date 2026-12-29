@@ -339,7 +339,7 @@ test('Itens 15, 16, 18, 19, 20: bloqueio SVG na assinatura, CSP/frame-busting/SR
   assert.ok(indexHtml.includes('Content-Security-Policy') && indexHtml.includes('strict-origin-when-cross-origin'));
   assert.ok(mktSiteHtml.includes('Content-Security-Policy') && mktSiteHtml.includes('strict-origin-when-cross-origin'));
   assert.ok(mktVidHtml.includes('Content-Security-Policy') && mktVidHtml.includes('strict-origin-when-cross-origin'));
-  assert.ok(swJs.includes("fisioflow-v95"));
+  assert.ok(swJs.includes("fisioflow-v96"));
   assert.ok(html.includes('submitDevAuth') && html.includes('DEV_AUTH_FAIL_KEY'));
 
   // Testa runtime de isSafeSignatureDataUrl_ rejeitando SVG e aceitando PNG

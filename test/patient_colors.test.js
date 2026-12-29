@@ -257,4 +257,50 @@ describe('Cores personalizadas por paciente em todas as abas e calendários', ()
     assert.ok(codeGs.includes("'BirthdayEventId', 'Cor'"));
     assert.ok(codeGs.includes("cor: 'Cor'"));
   });
+
+  it('atualiza o modal de Paleta de cores no local sem reabrir o modal (sem piscar)', async () => {
+    const { ctx, elements } = buildSandbox();
+    const makeBtn = (hex) => {
+      const cls = new Set();
+      return {
+        textContent: '',
+        getAttribute: (k) => (k === 'data-color' ? hex : null),
+        classList: {
+          toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)),
+          contains: (c) => cls.has(c)
+        }
+      };
+    };
+    const btnBlue = makeBtn('#2563EB');
+    const btnPurple = makeBtn('#9333EA');
+    const clearCls = new Set();
+    elements.pColorModalPreview = { innerHTML: '' };
+    elements.pColorModalSelectedName = { innerHTML: '' };
+    elements.pColorModalPalette = { querySelectorAll: () => [btnBlue, btnPurple] };
+    elements.pColorModalClearBtn = {
+      classList: {
+        toggle: (c, f) => (f ? clearCls.add(c) : clearCls.delete(c)),
+        contains: (c) => clearCls.has(c)
+      }
+    };
+
+    let openModalCalls = 0;
+    ctx.openModal = () => { openModalCalls += 1; };
+    ctx.patients = [{ id: 'p1', nome: 'Dona Maria', arquivado: 'Não', cor: '' }];
+
+    await ctx.setPatientColor('p1', '#2563EB', true);
+    assert.equal(openModalCalls, 0, 'Não deve chamar openModal() ao selecionar cor (evita piscar)');
+    assert.ok(elements.pColorModalPreview.innerHTML.includes('#2563EB'));
+    assert.ok(elements.pColorModalSelectedName.innerHTML.includes('Azul'));
+    assert.equal(btnBlue.classList.contains('active'), true);
+    assert.equal(btnBlue.textContent, '✓');
+    assert.equal(btnPurple.classList.contains('active'), false);
+    assert.equal(clearCls.has('active'), false);
+
+    await ctx.setPatientColor('p1', '', true);
+    assert.equal(openModalCalls, 0, 'Não deve chamar openModal() ao remover cor');
+    assert.equal(btnBlue.classList.contains('active'), false);
+    assert.equal(clearCls.has('active'), true);
+    assert.ok(elements.pColorModalSelectedName.innerHTML.includes('Nenhuma cor selecionada'));
+  });
 });
