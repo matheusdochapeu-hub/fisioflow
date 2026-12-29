@@ -3,8 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://accounts.google.com https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://accounts.google.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://docs.google.com;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://accounts.google.com https://script.google.com https://script.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://accounts.google.com https://docs.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://docs.google.com; upgrade-insecure-requests;">
 <meta name="referrer" content="strict-origin-when-cross-origin">
+<script>
+/* Mitigação de clickjacking para hospedagens sem cabeçalhos customizados (ex.: GitHub Pages). */
+(function(){
+  try {
+    if (window.top && window.self && window.top !== window.self) {
+      try { window.top.location = window.self.location.href; }
+      catch (e) { document.documentElement.style.display = 'none'; }
+    }
+  } catch (e) {}
+})();
+</script>
 <title>FisioFlow · Atendimentos, Prontuários & Gestão de Fisioterapia</title>
 <meta name="description" content="FisioFlow — Aplicativo PWA para gestão de atendimentos, prontuários CREFITO, evoluções clínicas e controle financeiro de fisioterapia.">
 <meta name="theme-color" content="#B5542E">
@@ -18,7 +29,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js" integrity="sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3" crossorigin="anonymous"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="scripts/qrcode.min.js"></script>
 <style>
@@ -3302,12 +3313,32 @@ function patientFileDataUrlSafe_(dataUrl){
     if(!isSafePatientMime_(mime)) return false;
     var b64 = s.slice(comma + 1, comma + 1 + 1400);
     if(!b64) return false;
-    var bstr = atob(b64);
+    var bstr = '';
+    if(typeof atob === 'function'){
+      bstr = atob(b64);
+    } else if(typeof Buffer !== 'undefined'){
+      bstr = Buffer.from(b64, 'base64').toString('binary');
+    } else {
+      var b64Chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+      var cleanB64 = b64.replace(/[^A-Za-z0-9+/]/g, '');
+      for(var bi=0; bi+3<cleanB64.length; bi+=4){
+        var enc = (b64Chars.indexOf(cleanB64[bi])<<18)|(b64Chars.indexOf(cleanB64[bi+1])<<12)|(b64Chars.indexOf(cleanB64[bi+2])<<6)|b64Chars.indexOf(cleanB64[bi+3]);
+        bstr += String.fromCharCode((enc>>16)&255, (enc>>8)&255, enc&255);
+      }
+    }
     var bytes = [];
     var limit = Math.min(bstr.length, mime === 'application/pdf' ? 1024 : 12);
     for(var i=0; i<limit; i++) bytes.push(bstr.charCodeAt(i));
     return patientFileBytesSafe_(bytes, mime);
   } catch(e){ return false; }
+}
+async function validatePatientBlob_(blob, mime){
+  try{
+    var safeMime = normalizePatientMime_(mime || (blob && blob.type) || '');
+    if(!isSafePatientMime_(safeMime)) return false;
+    var buf = await blob.slice(0, 1024).arrayBuffer();
+    return patientFileBytesSafe_(Array.from(new Uint8Array(buf)), safeMime);
+  }catch(e){ return false; }
 }
 
 /* Formatador amigável de tamanho de arquivo */
@@ -4547,8 +4578,12 @@ function handleDemoPostAction(payload){
       if(!config) config = {};
       Object.assign(config, payload.config);
       if(Object.prototype.hasOwnProperty.call(payload.config, 'AssinaturaDigital')){
-        config.signatureDataUrl = String(payload.config.AssinaturaDigital || '');
-        try { localStorage.setItem('ff_signature_data_url', config.signatureDataUrl); } catch(e){}
+        var sigDemo = String(payload.config.AssinaturaDigital || '').trim();
+        config.signatureDataUrl = (!sigDemo || (typeof isSafeSignatureDataUrl_ === 'function' ? isSafeSignatureDataUrl_(sigDemo) : /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(sigDemo))) ? sigDemo : '';
+        try {
+          if(config.signatureDataUrl) localStorage.setItem('ff_signature_data_url', config.signatureDataUrl);
+          else localStorage.removeItem('ff_signature_data_url');
+        } catch(e){}
       }
       try { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); } catch(e){}
     }
@@ -5548,6 +5583,9 @@ async function loadData(opts){
       }
       if(Object.prototype.hasOwnProperty.call(cfg, 'AssinaturaDigital')){
         var sigRemote = String(cfg.AssinaturaDigital || '').trim();
+        if(sigRemote && !(typeof isSafeSignatureDataUrl_ === 'function' ? isSafeSignatureDataUrl_(sigRemote) : /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(sigRemote))){
+          sigRemote = '';
+        }
         config.signatureDataUrl = sigRemote;
         try {
           if(sigRemote) localStorage.setItem('ff_signature_data_url', sigRemote);
@@ -6701,11 +6739,24 @@ function exportPatientFichaPDF(patientId){
   showToast('Ficha exportada em PDF!', 'ok');
 }
 
-function handlePatientPhotoSelect(event){
+async function handlePatientPhotoSelect(event){
   var file = event.target.files && event.target.files[0];
   if(!file) return;
+  try { event.target.value = ''; } catch(e){}
+  if(file.size > PATIENT_FILE_MAX_BYTES){
+    showToast('Foto muito grande. O limite é 30 MB.', 'err');
+    return;
+  }
+  if(!(await validatePatientBlob_(file, file.type))){
+    showToast('Tipo de imagem não permitido. Envie PNG, JPEG ou WebP.', 'err');
+    return;
+  }
   showToast('Processando foto...', 'ok');
   compressPatientPhoto(file, function(dataUrl){
+    if(!patientFileDataUrlSafe_(dataUrl)){
+      showToast('Imagem inválida ou não permitida.', 'err');
+      return;
+    }
     var hiddenInput = document.getElementById('pFormPhotoData');
     var preview = document.getElementById('pFormPhotoPreview');
     var removeBtn = document.getElementById('pFormPhotoRemoveBtn');
@@ -7128,18 +7179,28 @@ async function openPatientFile(fileId){
     var f = await dbGetFileById(fileId);
     if(!f || !f.dataUrl){ alert('Arquivo não encontrado.'); return; }
     var arr = f.dataUrl.split(',');
-    var mime = arr[0].match(/:(.*?);/)[1];
+    var mimeMatch = arr[0] && arr[0].match(/:(.*?);/);
+    var mime = mimeMatch ? mimeMatch[1] : '';
     if(!patientFileDataUrlSafe_(f.dataUrl)){
       alert('Tipo de arquivo não permitido por segurança.');
       return;
     }
     var bstr = atob(arr[1]);
     var n = bstr.length;
+    if(n > PATIENT_FILE_MAX_BYTES){
+      alert('Arquivo excede o limite de tamanho permitido.');
+      return;
+    }
     var u8arr = new Uint8Array(n);
     while(n--){
       u8arr[n] = bstr.charCodeAt(n);
     }
-    var blob = new Blob([u8arr], {type: mime});
+    var safeMime = normalizePatientMime_(f.mimeType || mime);
+    var blob = new Blob([u8arr], {type: safeMime});
+    if(!(await validatePatientBlob_(blob, safeMime))){
+      alert('Tipo de arquivo não permitido por segurança.');
+      return;
+    }
     var blobUrl = URL.createObjectURL(blob);
     window.open(blobUrl, '_blank');
   }catch(err){
@@ -7153,23 +7214,33 @@ async function downloadPatientFile(fileId){
     if(!f || !f.dataUrl){ alert('Arquivo não encontrado.'); return; }
 
     var arr = f.dataUrl.split(',');
-    var mime = arr[0].match(/:(.*?);/)[1];
+    var mimeMatch = arr[0] && arr[0].match(/:(.*?);/);
+    var mime = mimeMatch ? mimeMatch[1] : '';
     if(!patientFileDataUrlSafe_(f.dataUrl)){
       alert('Tipo de arquivo não permitido por segurança.');
       return;
     }
     var bstr = atob(arr[1]);
     var n = bstr.length;
+    if(n > PATIENT_FILE_MAX_BYTES){
+      alert('Arquivo excede o limite de tamanho permitido.');
+      return;
+    }
     var u8arr = new Uint8Array(n);
     while(n--){
       u8arr[n] = bstr.charCodeAt(n);
     }
-    var blob = new Blob([u8arr], {type: mime});
+    var safeMime = normalizePatientMime_(f.mimeType || mime);
+    var blob = new Blob([u8arr], {type: safeMime});
+    if(!(await validatePatientBlob_(blob, safeMime))){
+      alert('Tipo de arquivo não permitido por segurança.');
+      return;
+    }
     var blobUrl = URL.createObjectURL(blob);
 
     var a = document.createElement('a');
     a.href = blobUrl;
-    a.download = f.nome || 'arquivo';
+    a.download = String(f.nome || 'arquivo').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim() || 'arquivo';
     document.body.appendChild(a);
     a.click();
     setTimeout(function(){
@@ -10198,8 +10269,8 @@ function openEditEntry(id, returnContext){
   }).join('');
 
   var isPago = e.status === 'Pago';
-  var cancelClick = returnContext ? 'returnFromEntryModal(\''+escapeHtml(returnContext)+'\')' : 'closeModal()';
-  var saveClick = returnContext ? 'submitEditEntry(\''+e.id+'\', \''+escapeHtml(returnContext)+'\')' : 'submitEditEntry(\''+e.id+'\')';
+  var cancelClick = returnContext ? 'returnFromEntryModal(\''+escapeJsAttr(returnContext)+'\')' : 'closeModal()';
+  var saveClick = returnContext ? 'submitEditEntry(\''+escapeJsAttr(e.id)+'\', \''+escapeJsAttr(returnContext)+'\')' : 'submitEditEntry(\''+escapeJsAttr(e.id)+'\')';
 
   var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
     '<div class="modal">' +
@@ -11785,7 +11856,7 @@ function renderReportBody(){
       });
 
       var newBtnHtml = pData.patientId
-        ? '<button class="rep-entry-btn" onclick="openNewEntry(\''+escapeHtml(pData.patientId)+'\', \'reports\')">+ Lançar sessão</button>'
+        ? '<button class="rep-entry-btn" onclick="openNewEntry(\''+escapeJsAttr(pData.patientId)+'\', \'reports\')">+ Lançar sessão</button>'
         : '';
 
       top += '<div class="rep-patient-drawer">' +
@@ -14170,7 +14241,7 @@ function renderDepartureFromHomeCard(firstSc, routePairsToLoad){
   if(!patAddr){
     return '<div class="route-connector warn" style="margin-bottom:6px;">' +
       '🏠 <strong>Saída da Base &rarr; ' + escapeHtml(dispName) + ':</strong> Endereço do paciente não cadastrado. ' +
-      (pObj ? '<button type="button" class="rep-entry-btn" onclick="openPatientForm(\''+pObj.id+'\')">📍 Cadastrar endereço</button>' : '') +
+      (pObj ? '<button type="button" class="rep-entry-btn" onclick="openPatientForm(\''+escapeJsAttr(pObj.id)+'\')">📍 Cadastrar endereço</button>' : '') +
     '</div>';
   }
 
@@ -14230,7 +14301,7 @@ function renderTransitionCardBetweenSchedules(prevSc, nextSc, canceledBetween, r
     return '<div class="route-connector warn">' +
       cancelBannerHtml +
       '📍 <strong>Deslocamento ' + escapeHtml(prevDisp) + ' &rarr; ' + escapeHtml(nextDisp) + ':</strong> Cadastre o endereço de <strong>' + escapeHtml(missingWho) + '</strong> para calcular o tempo de chegada e combustível. ' +
-      (missingId ? '<button type="button" class="rep-entry-btn" onclick="openPatientForm(\''+missingId+'\')">Cadastrar endereço</button>' : '') +
+      (missingId ? '<button type="button" class="rep-entry-btn" onclick="openPatientForm(\''+escapeJsAttr(missingId)+'\')">Cadastrar endereço</button>' : '') +
     '</div>';
   }
 
@@ -16753,8 +16824,8 @@ function renderAgendaTab(){
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
         '<span>📅 Sessões e Rotas em <strong>' + formatDateBR(dayTarget) + '</strong> (' + listSchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+dayTarget+'\')">+ Agendar neste dia</button>' +
-          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal(\''+dayTarget+'\')">🏖️ Bloquear / Férias</button>' +
+          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+escapeJsAttr(dayTarget)+'\')">+ Agendar neste dia</button>' +
+          '<button class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;border-color:#f59e0b;color:#b45309;background:#fffbeb;" onclick="openVacationModal(\''+escapeJsAttr(dayTarget)+'\')">🏖️ Bloquear / Férias</button>' +
         '</div>' +
       '</div>';
     } else if(viewMode === 'week'){
@@ -16766,8 +16837,8 @@ function renderAgendaTab(){
       headerEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
         '<span>📅 Pacientes em <strong>' + formatDateBR(monthTargetDayIso) + '</strong> (' + monthDaySchedules.length + (selectedDayBirthdays.length ? ' · 🎂 ' + selectedDayBirthdays.length : '') + ')</span>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
-          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+monthTargetDayIso+'\')">+ Agendar neste dia</button>' +
-          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="focusAgendaDayFromCalendar(\''+monthTargetDayIso+'\')">📅 Abrir no Diário</button>' +
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+escapeJsAttr(monthTargetDayIso)+'\')">+ Agendar neste dia</button>' +
+          '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="focusAgendaDayFromCalendar(\''+escapeJsAttr(monthTargetDayIso)+'\')">📅 Abrir no Diário</button>' +
           '<button type="button" class="btn small ghost" style="width:auto;padding:4px 10px;font-size:11px;" onclick="clearAgendaDayFilter()">↩️ Hoje</button>' +
         '</div>' +
       '</div>';
@@ -16790,8 +16861,8 @@ function renderAgendaTab(){
           'Toque em um dia no calendário acima ou abra o <strong>Calendário Diário</strong> para ver os atendimentos e rotas do dia.' +
         '</div>' +
         '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
-          '<button type="button" class="btn small primary" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+focusDayIso+'\')">📅 Abrir Calendário Diário (' + formatDateBR(focusDayIso).slice(0, 5) + ')</button>' +
-          '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+focusDayIso+'\')">🚗 Rota do Dia no Assistente</button>' +
+          '<button type="button" class="btn small primary" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+escapeJsAttr(focusDayIso)+'\')">📅 Abrir Calendário Diário (' + formatDateBR(focusDayIso).slice(0, 5) + ')</button>' +
+          '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+escapeJsAttr(focusDayIso)+'\')">🚗 Rota do Dia no Assistente</button>' +
         '</div>' +
       '</div>';
     return;
@@ -16827,9 +16898,9 @@ function renderAgendaTab(){
             emptyDayIntro +
           '</div>' +
           '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
-            '<button type="button" class="btn small primary" style="width:auto;" onclick="openScheduleModal(\'\', \''+monthTargetDayIso+'\')">' + (isMonthSelectedCustomDay ? '+ Agendar neste dia' : '+ Agendar hoje') + '</button>' +
-            '<button type="button" class="btn small ghost" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+monthTargetDayIso+'\')">📅 Abrir Calendário Diário</button>' +
-            '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+monthTargetDayIso+'\')">🚗 Rota do Dia</button>' +
+            '<button type="button" class="btn small primary" style="width:auto;" onclick="openScheduleModal(\'\', \''+escapeJsAttr(monthTargetDayIso)+'\')">' + (isMonthSelectedCustomDay ? '+ Agendar neste dia' : '+ Agendar hoje') + '</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;" onclick="focusAgendaDayFromCalendar(\''+escapeJsAttr(monthTargetDayIso)+'\')">📅 Abrir Calendário Diário</button>' +
+            '<button type="button" class="btn small ghost" style="width:auto;" onclick="openRouteSimulatorModal(\'\', \'day\', \''+escapeJsAttr(monthTargetDayIso)+'\')">🚗 Rota do Dia</button>' +
             (isMonthSelectedCustomDay ? '<button type="button" class="btn small ghost" style="width:auto;" onclick="clearAgendaDayFilter()">↩️ Voltar para hoje</button>' : '') +
           '</div>' +
         '</div>';
@@ -16843,7 +16914,7 @@ function renderAgendaTab(){
       listEl.innerHTML = dayBirthdaysHtml + holidayWorkBannerHtml +
         '<div style="text-align:center;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);">' +
           '<span style="font-size:12px;color:var(--ink-soft);">Nenhuma sessão agendada neste dia.</span> ' +
-          '<button class="btn primary small" style="width:auto;margin-left:8px;padding:5px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+(agendaSelectedDay || '')+'\')">+ Agendar neste dia</button>' +
+          '<button class="btn primary small" style="width:auto;margin-left:8px;padding:5px 10px;font-size:11px;" onclick="openScheduleModal(\'\', \''+escapeJsAttr(agendaSelectedDay || '')+'\')">+ Agendar neste dia</button>' +
         '</div>';
       return;
     }
@@ -16855,7 +16926,7 @@ function renderAgendaTab(){
       '<h3>Nenhum agendamento ' + emptyPeriodTxt + '</h3>' +
       '<p>Agende um atendimento único ou gere a escala de toda a semana/mês com sincronização automática no Google Agenda e cálculo de rotas.</p>' +
       '<div style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap;">' +
-        '<button class="btn primary small" style="width:auto;" onclick="openScheduleModal(\'\', \''+(agendaSelectedDay || agendaAnchorDate || '')+'\')">+ Agendar Atendimento</button>' +
+        '<button class="btn primary small" style="width:auto;" onclick="openScheduleModal(\'\', \''+escapeJsAttr(agendaSelectedDay || agendaAnchorDate || '')+'\')">+ Agendar Atendimento</button>' +
         (agendaSelectedDay && viewMode !== 'day' ? '<button class="btn ghost small" style="width:auto;" onclick="clearAgendaDayFilter()">' + (viewMode === 'week' ? 'Ver semana inteira' : 'Ver mês inteiro') + '</button>' : '') +
       '</div>' +
     '</div>';
@@ -16906,8 +16977,8 @@ function renderAgendaTab(){
               '<div style="margin-top:4px;font-size:12px;color:#92400e;line-height:1.4;">Vai trabalhar nesta data? Por padrão feriados ficam como folga, mas você pode alterar.</div>' +
             '</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap;flex-shrink:0;margin-top:4px;">' +
-              '<button type="button" class="btn small primary" style="width:auto;padding:5px 10px;font-size:11px;" onclick="setHolidayWorkStatus(\'' + sc.data + '\', \'work\')">💼 Vou trabalhar</button>' +
-              (hDec === null ? '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="setHolidayWorkStatus(\'' + sc.data + '\', \'off\')">✓ Manter folga</button>' : '') +
+              '<button type="button" class="btn small primary" style="width:auto;padding:5px 10px;font-size:11px;" onclick="setHolidayWorkStatus(\'' + escapeJsAttr(sc.data) + '\', \'work\')">💼 Vou trabalhar</button>' +
+              (hDec === null ? '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;border-color:#f59e0b;color:#92400e;background:#fff;" onclick="setHolidayWorkStatus(\'' + escapeJsAttr(sc.data) + '\', \'off\')">✓ Manter folga</button>' : '') +
               '<button type="button" class="btn small ghost" style="width:auto;padding:5px 10px;font-size:11px;" onclick="openHolidaysManagerModal(' + hYear + ')">📅 Feriados ' + hYear + '</button>' +
             '</div>' +
           '</div>' +
@@ -17141,7 +17212,7 @@ function renderAgendaCalendar(year, month, monthSchedules){
     }
     dotsHtml += '</div>';
 
-    html += '<div class="cal-day" onclick="selectAgendaDay(\''+dIso+'\')" style="cursor:pointer;'+bgStyle+'" title="'+escapeHtml(tipTxt)+'">' +
+    html += '<div class="cal-day" onclick="selectAgendaDay(\''+escapeJsAttr(dIso)+'\')" style="cursor:pointer;'+bgStyle+'" title="'+escapeHtml(tipTxt)+'">' +
       '<span class="cal-day-num">' + day + '</span>' +
       dotsHtml +
       renderPatientColorDotsStrip(colorsByDay[dIso], 5) +
@@ -17219,20 +17290,20 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
     if(dayBdays.length > 0) tipParts.push('🎂 ' + dayBdays.map(function(bp){ return getPatientDisplayName(bp); }).join(', '));
 
     html += '<div class="cal-week-col">';
-    html += '<div class="' + headCls + '" style="border-bottom-color:' + (isSelected ? 'var(--primary)' : accent) + ';" onclick="selectAgendaDay(\'' + dIso + '\')" title="' + escapeHtml(tipParts.join(' · ')) + '">' +
+    html += '<div class="' + headCls + '" style="border-bottom-color:' + (isSelected ? 'var(--primary)' : accent) + ';" onclick="selectAgendaDay(\'' + escapeJsAttr(dIso) + '\')" title="' + escapeHtml(tipParts.join(' · ')) + '">' +
       '<div class="wk-dow">' + dayObj.dowUpper + '</div>' +
       '<div class="wk-num">' + dayObj.dayNum + '</div>' +
       '<div class="wk-cnt">' + cntLabel + '</div>' +
     '</div>';
 
     dayVacs.forEach(function(v){
-      html += '<div class="cal-week-slot vacation" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(v.pacienteNome || 'Férias / Folgas') + '">' +
+      html += '<div class="cal-week-slot vacation" onclick="focusAgendaDayFromCalendar(\'' + escapeJsAttr(dIso) + '\')" title="' + escapeHtml(v.pacienteNome || 'Férias / Folgas') + '">' +
         '🏖️ ' + escapeHtml(getShortAgendaChipName(v.pacienteNome || 'Folga')) +
       '</div>';
     });
 
     if(dayItems.length === 0 && dayVacs.length === 0){
-      html += '<div class="cal-week-free" onclick="openScheduleModal(\'\', \'' + dIso + '\')" title="Dia livre · Toque para agendar em ' + formatDateBR(dIso) + '">Livre</div>';
+      html += '<div class="cal-week-free" onclick="openScheduleModal(\'\', \'' + escapeJsAttr(dIso) + '\')" title="Dia livre · Toque para agendar em ' + formatDateBR(dIso) + '">Livre</div>';
     } else if(dayItems.length > 0){
       var slotGroups = [];
       var slotGroupIdx = {};
@@ -17252,7 +17323,7 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
           var grpTip = g.items.map(function(x){
             return (g.hora || '--:--') + ' ' + getSchedulePatientDisplayName(x) + ' (' + (x.status || 'Agendado') + ')';
           }).join(' | ');
-          html += '<div class="cal-week-group" onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(grpTip) + '">' +
+          html += '<div class="cal-week-group" onclick="focusAgendaDayFromCalendar(\'' + escapeJsAttr(dIso) + '\')" title="' + escapeHtml(grpTip) + '">' +
             '<div class="cal-week-group-head"><span>' + escapeHtml(g.hora) + '</span><span>👥' + g.items.length + '</span></div>' +
             g.items.map(function(sc){
               var isDone = sc.status === 'Realizado';
@@ -17274,7 +17345,7 @@ function renderAgendaWeekCalendar(weekRange, weekSchedules){
           var slotStyle = slotCor
             ? (' style="border-left:3.5px solid ' + slotCor + ';border-color:' + hexToRgba(slotCor, 0.42) + ';border-left-color:' + slotCor + ';background:' + hexToRgba(slotCor, isDone ? 0.18 : 0.12) + ';"')
             : '';
-          html += '<div class="cal-week-slot' + (isDone ? ' done' : '') + '"'+slotStyle+' onclick="focusAgendaDayFromCalendar(\'' + dIso + '\')" title="' + escapeHtml(slotTip) + '">' +
+          html += '<div class="cal-week-slot' + (isDone ? ' done' : '') + '"'+slotStyle+' onclick="focusAgendaDayFromCalendar(\'' + escapeJsAttr(dIso) + '\')" title="' + escapeHtml(slotTip) + '">' +
             '<div class="wk-time-row"><span>' + escapeHtml(hrTxt) + '</span>' + (isDone ? '<span>✓</span>' : '') + '</div>' +
             '<div class="wk-name">' + renderPatientColorDot(slotCor, 6) + escapeHtml(shortDisp) + '</div>' +
           '</div>';
@@ -17319,7 +17390,7 @@ function renderAgendaDayStrip(weekRange, weekSchedules){
     var isSelected = dIso === agendaAnchorDate;
     var cls = 'cal-day-pill' + (isToday ? ' is-today' : '') + (isSelected ? ' is-selected' : '');
     var metaTxt = (cnt > 0 ? String(cnt) : '·') + (hasVac ? ' 🏖️' : '') + (hasBday ? ' 🎂' : '');
-    html += '<button type="button" class="' + cls + '" onclick="selectAgendaDay(\'' + dIso + '\')" title="' + escapeHtml(formatDateBR(dIso) + (cnt ? ' · ' + cnt + ' atendimento(s)' : ' · Livre')) + '">' +
+    html += '<button type="button" class="' + cls + '" onclick="selectAgendaDay(\'' + escapeJsAttr(dIso) + '\')" title="' + escapeHtml(formatDateBR(dIso) + (cnt ? ' · ' + cnt + ' atendimento(s)' : ' · Livre')) + '">' +
       '<span class="dp-dow">' + dayObj.dowUpper + '</span>' +
       '<span class="dp-num">' + dayObj.dayNum + '</span>' +
       '<span class="dp-meta">' + metaTxt + '</span>' +
@@ -18022,7 +18093,7 @@ function runDayRouteAssistant(skipFetch){
         '<div style="font-size:12px;color:var(--ink-soft);margin-bottom:12px;line-height:1.45;">' +
           'Conforme os pacientes com endereço cadastrado forem agendados para este dia, o percurso completo (Endereço Base &rarr; pacientes) será exibido aqui automaticamente.' +
         '</div>' +
-        '<button type="button" class="btn small primary" style="width:auto;" onclick="closeModal();openScheduleModal(\'\', \'' + dateIso + '\')">+ Agendar neste dia</button>' +
+        '<button type="button" class="btn small primary" style="width:auto;" onclick="closeModal();openScheduleModal(\'\', \'' + escapeJsAttr(dateIso) + '\')">+ Agendar neste dia</button>' +
       '</div>';
     return;
   }
@@ -18043,7 +18114,7 @@ function runDayRouteAssistant(skipFetch){
             '<strong>📍 Falta cadastrar endereço:</strong> ' +
             plan.missingAddressPatients.map(function(m){
               var btn = (m.patient && m.patient.id)
-                ? ' <button type="button" class="rep-entry-btn" style="padding:1px 6px;font-size:10.5px;" onclick="closeModal();openPatientForm(\'' + m.patient.id + '\')">Cadastrar</button>'
+                ? ' <button type="button" class="rep-entry-btn" style="padding:1px 6px;font-size:10.5px;" onclick="closeModal();openPatientForm(\'' + escapeJsAttr(m.patient.id) + '\')">Cadastrar</button>'
                 : '';
               return escapeHtml(m.name) + btn;
             }).join(' · ') +
@@ -20533,14 +20604,43 @@ function exportBackup(fmt){
 async function importBackup(ev){
   var file = ev.target.files[0];
   if(!file) return;
+  try { ev.target.value = ''; } catch(e) {}
   var reader = new FileReader();
+  reader.onerror = function(){ showError('Não foi possível ler o arquivo de backup.'); };
   reader.onload = async function(e){
     try{
       var data = JSON.parse(e.target.result);
+      if(!data || typeof data !== 'object') throw new Error('Arquivo de backup inválido.');
       var impPac = Array.isArray(data.pacientes) ? data.pacientes : [];
       var impAtend = Array.isArray(data.atendimentos) ? data.atendimentos : [];
       var impEvo = Array.isArray(data.evolucoes) ? data.evolucoes : [];
       var impAgend = Array.isArray(data.agendamentos) ? data.agendamentos : [];
+
+      var safeIdRe = /^[A-Za-z0-9_.:-]+$/;
+      function assertSafeIds(list, label, keys){
+        (list || []).forEach(function(it){
+          if(!it || typeof it !== 'object') throw new Error('Backup inválido em ' + label + '.');
+          keys.forEach(function(k){
+            if(it[k] !== undefined && it[k] !== null && String(it[k]) !== '' && !safeIdRe.test(String(it[k]))){
+              throw new Error('Backup inválido: identificador inseguro em ' + label + '.');
+            }
+          });
+        });
+      }
+      assertSafeIds(impPac, 'pacientes', ['id']);
+      assertSafeIds(impAtend, 'atendimentos', ['id']);
+      assertSafeIds(impEvo, 'evoluções', ['id', 'pacienteId', 'pacienteID']);
+      assertSafeIds(impAgend, 'agendamentos', ['id', 'pacienteId', 'pacienteID', 'atendimentoId']);
+
+      impPac = impPac.filter(function(p){ return p && p.id && p.nome && !isNonPatientRecord(p); }).map(function(p){
+        if(p.foto && (!patientFileDataUrlSafe_(p.foto) || String(p.foto).length > 500000)){
+          p = Object.assign({}, p, { foto: '' });
+        }
+        return p;
+      });
+      impAtend = impAtend.filter(function(a){ return a && a.id; });
+      impEvo = impEvo.filter(function(ev){ return ev && ev.id; });
+      impAgend = impAgend.filter(function(ag){ return ag && ag.id; });
 
       if(!confirm('Restaurar ' + impPac.length + ' paciente(s), ' + impAtend.length + ' atendimento(s), ' + impEvo.length + ' evolução(ões) e ' + impAgend.length + ' agendamento(s)?')) return;
 
@@ -20776,13 +20876,22 @@ var _sigPadHasStroke = false;
 var _sigPadColor = '#1e293b';
 var _sigPadOnSaveCb = null;
 
+function isSafeSignatureDataUrl_(dataUrl){
+  var s = String(dataUrl || '').trim();
+  if(!s) return false;
+  if(!/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(s)) return false;
+  if(s.length > 512 * 1024) return false;
+  if(typeof patientFileDataUrlSafe_ === 'function') return patientFileDataUrlSafe_(s);
+  return true;
+}
+
 function getSavedSignatureDataUrl(){
-  if(config && config.signatureDataUrl && String(config.signatureDataUrl).indexOf('data:image/') === 0){
+  if(config && config.signatureDataUrl && isSafeSignatureDataUrl_(config.signatureDataUrl)){
     return String(config.signatureDataUrl);
   }
   try {
     var raw = localStorage.getItem(SIGNATURE_STORAGE_KEY) || '';
-    if(raw && raw.indexOf('data:image/') === 0) return raw;
+    if(raw && isSafeSignatureDataUrl_(raw)) return raw;
   } catch(e){}
   return '';
 }
@@ -20793,7 +20902,7 @@ function renderSignatureConfigPreview(){
   if(!box) return;
   var dataUrl = getSavedSignatureDataUrl();
   if(dataUrl){
-    box.innerHTML = '<img src="' + dataUrl + '" alt="Assinatura digital salva">';
+    box.innerHTML = '<img src="' + escapeHtml(dataUrl) + '" alt="Assinatura digital salva">';
     if(rmBtn) rmBtn.classList.remove('hidden');
   } else {
     box.innerHTML = '<span style="font-size:12px;color:var(--ink-soft);">Nenhuma assinatura cadastrada ainda.</span>';
@@ -20803,7 +20912,7 @@ function renderSignatureConfigPreview(){
 
 function saveSignatureDataUrl(dataUrl){
   var clean = String(dataUrl || '').trim();
-  if(clean && clean.indexOf('data:image/') !== 0) return false;
+  if(clean && !isSafeSignatureDataUrl_(clean)) return false;
   if(!config) config = {};
   config.signatureDataUrl = clean;
   try {
@@ -21490,7 +21599,7 @@ function showUpdateToast(){
 
 if('serviceWorker' in navigator && location.protocol.indexOf('http') === 0){
   window.addEventListener('load', function(){
-    navigator.serviceWorker.register('sw.js').then(function(reg){
+    navigator.serviceWorker.register('sw.js?v=94').then(function(reg){
       reg.addEventListener('updatefound', function(){
         var newWorker = reg.installing;
         if(!newWorker) return;
@@ -22039,27 +22148,134 @@ function contabilizarAcesso(eventoNome){
   enviarRegistroAcessoGlobal(userName, eventoNome || 'Acesso à tela');
 }
 
-function verificarModoDev(){
-  var params = new URLSearchParams(window.location.search);
-  var devParam = (params.get('dev') || '').trim();
+var _devAuthAttempts = 0;
+var _devAuthLockedUntil = 0;
+var DEV_AUTH_FAIL_KEY = 'fisioflow_dev_auth_fail_v1';
 
-  if (devParam) {
-    var computedHash = hashDevKeySync(devParam);
-    var authorized = (typeof DEV_AUTHORIZED_HASHES !== 'undefined' && Array.isArray(DEV_AUTHORIZED_HASHES))
-      ? DEV_AUTHORIZED_HASHES.indexOf(computedHash) > -1
-      : false;
-    if (authorized) {
-      try {
-        var u = new URL(window.location.href);
-        u.searchParams.delete('dev');
-        window.history.replaceState({}, document.title, u.pathname + (u.search ? u.search : '') + u.hash);
-      } catch(e){}
-      openDevModal();
+function isDevSessionActive(){
+  try { return sessionStorage.getItem(DEV_SESSION_KEY) === '1'; } catch(e){ return false; }
+}
+
+function getDevAuthState_(){
+  var st = { attempts: _devAuthAttempts, lockedUntil: _devAuthLockedUntil };
+  try {
+    var raw = (typeof sessionStorage !== 'undefined' && sessionStorage && sessionStorage.getItem)
+      ? sessionStorage.getItem(DEV_AUTH_FAIL_KEY)
+      : '';
+    if(raw){
+      var parsed = JSON.parse(raw);
+      if(parsed && typeof parsed === 'object'){
+        st.attempts = Math.max(st.attempts, Number(parsed.attempts) || 0);
+        st.lockedUntil = Math.max(st.lockedUntil, Number(parsed.lockedUntil) || 0);
+      }
     }
+  } catch(e){}
+  return st;
+}
+
+function setDevAuthState_(attempts, lockedUntil){
+  _devAuthAttempts = attempts;
+  _devAuthLockedUntil = lockedUntil;
+  try {
+    if(typeof sessionStorage !== 'undefined' && sessionStorage){
+      if(!attempts && !lockedUntil) sessionStorage.removeItem(DEV_AUTH_FAIL_KEY);
+      else sessionStorage.setItem(DEV_AUTH_FAIL_KEY, JSON.stringify({ attempts: attempts, lockedUntil: lockedUntil }));
+    }
+  } catch(e){}
+}
+
+function openDevAuthModal(){
+  if(isDevSessionActive()){ openDevModal(); return; }
+  var html = '<div class="modal-bg" onclick="closeModalBg(event)">' +
+    '<div class="modal" style="max-width:400px;padding:20px;">' +
+      '<div class="grabber"></div>' +
+      '<h3 style="margin:0 0 8px;color:var(--primary-deep);">🔐 Acesso Modo Desenvolvedor</h3>' +
+      '<p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 12px;line-height:1.45;">Digite a senha de desenvolvedor para acessar métricas técnicas.</p>' +
+      '<input id="devPasswordInput" type="password" autocomplete="current-password" placeholder="Senha do desenvolvedor" onkeydown="if(event.key===\'Enter\')submitDevAuth()">' +
+      '<div id="devAuthErr" class="error-banner hidden" style="margin-top:8px;"></div>' +
+      '<div class="btn-row" style="margin-top:12px;">' +
+        '<button type="button" class="btn ghost" onclick="closeModal()">Cancelar</button>' +
+        '<button type="button" class="btn primary" onclick="submitDevAuth()">Entrar no Modo Dev</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+  openModal(html);
+  setTimeout(function(){
+    var inp = document.getElementById('devPasswordInput');
+    if(inp) inp.focus();
+  }, 60);
+}
+
+function submitDevAuth(){
+  var inp = document.getElementById('devPasswordInput');
+  var errEl = document.getElementById('devAuthErr');
+  var st = getDevAuthState_();
+  var now = Date.now();
+  if(st.lockedUntil > now){
+    var waitSec = Math.ceil((st.lockedUntil - now) / 1000);
+    if(errEl){
+      errEl.textContent = 'Muitas tentativas incorretas. Aguarde ' + waitSec + ' segundo(s) antes de tentar novamente.';
+      errEl.classList.remove('hidden');
+    }
+    return;
   }
+  var val = inp ? String(inp.value || '').trim() : '';
+  if(errEl) errEl.classList.add('hidden');
+  var h = hashDevKeySync(val);
+  var ok = (typeof DEV_AUTHORIZED_HASHES !== 'undefined' && Array.isArray(DEV_AUTHORIZED_HASHES))
+    ? DEV_AUTHORIZED_HASHES.indexOf(h) > -1
+    : false;
+  if(!ok){
+    var nextAttempts = (st.attempts || 0) + 1;
+    var backoffMs = 0;
+    if(nextAttempts >= 5){
+      backoffMs = 300000;
+    } else if(nextAttempts >= 3){
+      backoffMs = Math.min(60000, Math.pow(2, nextAttempts - 3) * 5000);
+    }
+    var nextLock = backoffMs > 0 ? (now + backoffMs) : 0;
+    setDevAuthState_(nextAttempts, nextLock);
+    if(errEl){
+      errEl.textContent = backoffMs > 0
+        ? ('Senha incorreta. Aguarde ' + Math.ceil(backoffMs / 1000) + 's para tentar novamente.')
+        : 'Senha incorreta.';
+      errEl.classList.remove('hidden');
+    }
+    if(inp){ inp.value = ''; inp.focus(); }
+    return;
+  }
+  setDevAuthState_(0, 0);
+  try { sessionStorage.setItem(DEV_SESSION_KEY, '1'); } catch(e){}
+  closeModal();
+  openDevModal();
+  showToast('🛠️ Modo Desenvolvedor ativado!', 'ok');
+}
+
+var _devStampTapCount = 0;
+var _devStampTapTimer = null;
+function initDevStampGesture(){
+  if(typeof document === 'undefined' || !document.addEventListener) return;
+  document.addEventListener('click', function(ev){
+    var stamp = ev && ev.target && ev.target.closest ? ev.target.closest('.stamp') : null;
+    if(!stamp) return;
+    _devStampTapCount++;
+    clearTimeout(_devStampTapTimer);
+    if(_devStampTapCount >= 5){
+      _devStampTapCount = 0;
+      openDevAuthModal();
+      return;
+    }
+    _devStampTapTimer = setTimeout(function(){ _devStampTapCount = 0; }, 2500);
+  });
+}
+
+function verificarModoDev(){
+  // Segurança: não aceita senha em querystring (?dev=...). O acesso é somente pelo gesto de 5 toques + senha.
+  if(typeof initDevStampGesture === 'function') initDevStampGesture();
 }
 
 function sairModoDev(){
+  try { sessionStorage.removeItem(DEV_SESSION_KEY); } catch(e){}
   closeModal();
 }
 

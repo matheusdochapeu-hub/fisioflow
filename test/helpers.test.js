@@ -666,55 +666,25 @@ describe('Dev Mode Isolation & Stealth for Regular Users', () => {
     assert.equal(html.includes('handleDevSecretTap'), false);
   });
 
-  test('verificarModoDev opens dev modal ONLY when specific secret parameter hash matches', () => {
-    let openedWithParam = false;
-    let openedWithoutParam = false;
-    let openedWithWrongParam = false;
-    let openedWithWeakAdmin = false;
+  test('verificarModoDev não aceita senha em querystring e apenas prepara o gesto de 5 toques', () => {
+    let openedFromUrl = false;
+    let stampGestureInit = 0;
 
     const hashDevKeySync = extractFnWithScope('hashDevKeySync', {});
     const testSecretKey = 'unit-test-dev-fixture';
     const DEV_AUTHORIZED_HASHES = [hashDevKeySync(testSecretKey)];
 
-    const verifyRegular = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '', href: 'https://site.com/atendimentos.html' }, history: { replaceState() {} } },
-      document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_HASHES,
-      hashDevKeySync,
-      openDevModal: () => { openedWithoutParam = true; }
-    });
-    verifyRegular();
-    assert.equal(openedWithoutParam, false, 'Regular user must not trigger dev modal');
-
-    const verifyWrong = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '?dev=true', href: 'https://site.com/atendimentos.html?dev=true' }, history: { replaceState() {} } },
-      document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_HASHES,
-      hashDevKeySync,
-      openDevModal: () => { openedWithWrongParam = true; }
-    });
-    verifyWrong();
-    assert.equal(openedWithWrongParam, false, 'dev=true must not trigger dev modal');
-
-    const verifyWeakAdmin = extractFnWithScope('verificarModoDev', {
-      window: { location: { search: '?dev=admin', href: 'https://site.com/atendimentos.html?dev=admin' }, history: { replaceState() {} } },
-      document: { title: 'FisioFlow' },
-      DEV_AUTHORIZED_HASHES,
-      hashDevKeySync,
-      openDevModal: () => { openedWithWeakAdmin = true; }
-    });
-    verifyWeakAdmin();
-    assert.equal(openedWithWeakAdmin, false, 'Weak dev=admin must not trigger dev modal');
-
-    const verifyDev = extractFnWithScope('verificarModoDev', {
+    const verifyDevUrl = extractFnWithScope('verificarModoDev', {
       window: { location: { search: '?dev=' + testSecretKey, href: 'https://site.com/atendimentos.html?dev=' + testSecretKey }, history: { replaceState() {} } },
       document: { title: 'FisioFlow' },
       DEV_AUTHORIZED_HASHES,
       hashDevKeySync,
-      openDevModal: () => { openedWithParam = true; }
+      initDevStampGesture: () => { stampGestureInit++; },
+      openDevModal: () => { openedFromUrl = true; }
     });
-    verifyDev();
-    assert.equal(openedWithParam, true, 'Authorized dev key must trigger dev modal');
+    verifyDevUrl();
+    assert.equal(openedFromUrl, false, 'A URL não pode ativar o Modo Dev');
+    assert.equal(stampGestureInit, 1, 'O gesto de 5 toques deve ser inicializado');
   });
 });
 
